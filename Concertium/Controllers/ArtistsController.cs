@@ -66,23 +66,13 @@ public class ArtistsController : Controller
     {
         ApplicationUser? linkedUser = null;
 
-        if (!string.IsNullOrEmpty(model.UserId))
+        if (NeedToLinkUser(model.UserId))
         {
+            // try to find the user by ID
             linkedUser = await _userManager.FindByIdAsync(model.UserId);
             if (linkedUser == null)
             {
-                ModelState.AddModelError(nameof(model.UserId), "Обраного користувача не знайдено.");
-            }
-            else
-            {
-                bool userAlreadyLinked = await _context.Artists
-                    .IgnoreQueryFilters()
-                    .AnyAsync(a => a.UserProfile != null && a.UserProfile.Id == model.UserId);
-
-                if (userAlreadyLinked)
-                {
-                    ModelState.AddModelError(nameof(model.UserId), "Цей користувач вже прив'язаний до іншого виконавця.");
-                }
+                ModelState.AddModelError(nameof(model.UserId), "Couldn't find the user.");
             }
         }
 
@@ -92,6 +82,7 @@ public class ArtistsController : Controller
             return View(model);
         }
 
+        // Create the artist
         var artist = new Artist
         {
             Name = model.Name,
@@ -99,21 +90,15 @@ public class ArtistsController : Controller
             UserProfile = linkedUser,
             ModerationStatus = ModerationStatus.Pending //
         };
-
         _context.Artists.Add(artist);
         await _context.SaveChangesAsync();
 
-        if (linkedUser != null)
-        {
-            var existingClaims = await _userManager.GetClaimsAsync(linkedUser);
-            if (!existingClaims.Any(c => c.Type == "ArtistStatus" && c.Value == "Verified"))
-            {
-                await _userManager.AddClaimAsync(linkedUser, new Claim("ArtistStatus", "Verified"));
-            }
-        }
-
-
         return RedirectToAction(nameof(Index));
+    }
+
+    private static bool NeedToLinkUser(string? userId)
+    {
+        return !string.IsNullOrEmpty(userId);
     }
 
     // GET: ARTISTS/Edit/5
