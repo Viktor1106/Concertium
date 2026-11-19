@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
-using System.Security.Claims;
 
 public class ArtistsController : Controller
 {
@@ -23,10 +22,30 @@ public class ArtistsController : Controller
         _authorizationService = authorizationService;
     }
 
+    private bool CanModerate() => User.IsInRole("Admin") || User.IsInRole("Moderator");
+
     // GET: ARTISTS
-    public async Task<IActionResult> Index()    
+    public async Task<IActionResult> Index()
     {
-        return View(await _context.Artists.Include(a => a.UserProfile).ToListAsync());
+        bool canModerate = CanModerate();
+
+        var query = _context.Artists
+            .Include(a => a.UserProfile)
+            .Include(a => a.OriginalArtist)
+            .AsQueryable();
+
+        // Public users and listeners only see approved artists
+        if (!canModerate)
+        {
+            query = query.Where(a => a.ModerationStatus == ModerationStatus.Approved);
+        }
+
+        var vm = new IndexArtistViewModel
+        {
+            Artists = await query.ToListAsync(),
+            IsMod = canModerate
+        };
+        return View(vm);
     }
 
     // GET: ARTISTS/Details/5
@@ -38,70 +57,118 @@ public class ArtistsController : Controller
         }
 
         var artist = await _context.Artists
+            .Include(a => a.UserProfile)
             .FirstOrDefaultAsync(m => m.Id == id);
-        if (artist == null)
+
+        // Do not open Details page for listener edit suggestions
+        if (artist == null || artist.OriginalArtistId != null)
         {
             return NotFound();
         }
 
-        return View(artist);
+        bool canModerate = CanModerate();
+
+        // Prevent non-moderators from viewing pending/rejected records via direct URL
+        if (!canModerate && artist.ModerationStatus != ModerationStatus.Approved)
+        {
+            return NotFound();
+        }
+
+        var vm = new DetailsArtistViewModel
+        {
+            Artist = artist,
+            IsMod = canModerate
+        };
+
+        return View(vm);
     }
 
-    // GET: ARTISTS/Create
-    [Authorize]
+    // GET: /Artists/Create
+    [HttpGet]
     public async Task<IActionResult> Create()
     {
-        var model = new CreateArtistViewModel();
-        await PopulateUsersDropdownAsync(model);
+        var model = new CreateArtistViewModel
+        {
+            ModerationStatus = ModerationStatus.Approved
+        };
+
+        if (CanModerate())
+        {
+            await PopulateUsersDropdownAsync(model);
+        }
+
         return View(model);
     }
 
-    // POST: ARTISTS/Create
-    // To protect from overposting attacks, enable the specific properties you want to bind to.
-    // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
+    // POST: /Artists/Create
     [HttpPost]
     [ValidateAntiForgeryToken]
-    [Authorize]
     public async Task<IActionResult> Create(CreateArtistViewModel model)
     {
+        bool canModerate = CanModerate();
+
+        // Prevent regular users from overposting restricted fields
+        if (!canModerate)
+        {
+            model.UserId = null;
+            model.ModerationStatus = ModerationStatus.Pending;
+        }
+
         ApplicationUser? linkedUser = null;
 
-        if (NeedToLinkUser(model.UserId))
+        if (canModerate && !string.IsNullOrEmpty(model.UserId))
         {
-            // try to find the user by ID
             linkedUser = await _userManager.FindByIdAsync(model.UserId);
             if (linkedUser == null)
             {
-                ModelState.AddModelError(nameof(model.UserId), "Couldn't find the user.");
+                ModelState.AddModelError(nameof(model.UserId), "The selected user was not found.");
+            }
+            else
+            {
+                bool userAlreadyLinked = await _context.Artists
+                    .AnyAsync(a => a.UserProfile != null && a.UserProfile.Id == model.UserId);
+
+                if (userAlreadyLinked)
+                {
+                    ModelState.AddModelError(nameof(model.UserId), "This user is already linked to another artist.");
+                }
             }
         }
 
         if (!ModelState.IsValid)
         {
-            await PopulateUsersDropdownAsync(model);
+            if (canModerate)
+            {
+                await PopulateUsersDropdownAsync(model);
+            }
             return View(model);
         }
 
-        // Create the artist
         var artist = new Artist
         {
             Name = model.Name,
             Bio = model.Bio ?? string.Empty,
             UserProfile = linkedUser,
-            ModerationStatus = ModerationStatus.Pending //
+            ModerationStatus = canModerate ? model.ModerationStatus : ModerationStatus.Pending
         };
+
         _context.Artists.Add(artist);
         await _context.SaveChangesAsync();
+
+        if (linkedUser != null && !await _userManager.IsInRoleAsync(linkedUser, "Artist"))
+        {
+            await _userManager.AddToRoleAsync(linkedUser, "Artist");
+        }
+
+        TempData["StatusMessage"] = canModerate
+            ? $"Artist created with status '{artist.ModerationStatus}'."
+            : "Your artist suggestion has been submitted and is pending moderation.";
 
         return RedirectToAction(nameof(Index));
     }
 
-    private static bool NeedToLinkUser(string? userId)
-    {
-        return !string.IsNullOrEmpty(userId);
-    }
-
-    // GET: ARTISTS/Edit/5
+    // GET: /Artists/Edit/5
+    [HttpGet]
     public async Task<IActionResult> Edit(int? id)
     {
         if (id == null)
@@ -109,50 +176,217 @@ public class ArtistsController : Controller
             return NotFound();
         }
 
-        var artist = await _context.Artists.FindAsync(id);
+        var artist = await _context.Artists
+            .IgnoreQueryFilters()
+            .Include(a => a.UserProfile)
+            .Include(a => a.OriginalArtist)
+            .FirstOrDefaultAsync(a => a.Id == id);
+
         if (artist == null)
         {
             return NotFound();
         }
-        return View(artist);
-    }
 
-    // POST: ARTISTS/Edit/5
-    // To protect from overposting attacks, enable the specific properties you want to bind to.
-    // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Edit(int? id, [Bind("Id,UserProfile,Name,Bio,ModerationStatus")] Artist artist)
-    {
-        if (id != artist.Id)
+        bool canModerate = CanModerate();
+
+        // Listeners can only propose edits to approved, live artists
+        if (!canModerate && (artist.OriginalArtistId != null || artist.ModerationStatus != ModerationStatus.Approved))
         {
             return NotFound();
         }
 
-        if (ModelState.IsValid)
+        var model = new EditArtistViewModel
         {
-            try
+            Id = artist.Id,
+            Name = artist.Name,
+            Bio = artist.Bio,
+            UserId = artist.UserProfile?.Id,
+            ModerationStatus = artist.ModerationStatus ?? ModerationStatus.Pending,
+            IsMod = canModerate,
+            OriginalArtistId = artist.OriginalArtistId,
+            OriginalArtistName = artist.OriginalArtist?.Name
+        };
+
+        if (canModerate && artist.OriginalArtistId == null)
+        {
+            await PopulateUsersDropdownAsync(model, artist.UserProfile?.Id);
+        }
+
+        return View(model);
+    }
+
+    // POST: /Artists/Edit/5
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Edit(int id, EditArtistViewModel model)
+    {
+        if (id != model.Id)
+        {
+            return NotFound();
+        }
+
+        var artist = await _context.Artists
+            .Include(a => a.UserProfile)
+            .Include(a => a.OriginalArtist)
+            .FirstOrDefaultAsync(a => a.Id == id);
+
+        if (artist == null)
+        {
+            return NotFound();
+        }
+
+        bool canModerate = CanModerate();
+
+        if (!canModerate && (artist.OriginalArtistId != null || artist.ModerationStatus != ModerationStatus.Approved))
+        {
+            return NotFound();
+        }
+
+        // Save changes to a listener's edit suggestion without approving it yet
+        if (artist.OriginalArtistId != null)
+        {
+            if (!ModelState.IsValid)
             {
-                _context.Update(artist);
-                await _context.SaveChangesAsync();
+                model.IsMod = canModerate;
+                model.OriginalArtistId = artist.OriginalArtistId;
+                model.OriginalArtistName = artist.OriginalArtist?.Name;
+                return View(model);
             }
-            catch (DbUpdateConcurrencyException)
-            {
-                if (!ArtistExists(artist.Id))
-                {
-                    return NotFound();
-                }
-                else
-                {
-                    throw;
-                }
-            }
+
+            artist.Name = model.Name;
+            artist.Bio = model.Bio ?? string.Empty;
+
+            await _context.SaveChangesAsync();
+            TempData["StatusMessage"] = "Suggested edit saved.";
             return RedirectToAction(nameof(Index));
         }
-        return View(artist);
+
+        ApplicationUser? selectedUser = null;
+
+        if (canModerate && !string.IsNullOrEmpty(model.UserId))
+        {
+            selectedUser = await _userManager.FindByIdAsync(model.UserId);
+            if (selectedUser == null)
+            {
+                ModelState.AddModelError(nameof(model.UserId), "The selected user was not found.");
+            }
+            else
+            {
+                bool takenByAnotherArtist = await _context.Artists
+                    .AnyAsync(a => a.Id != id && a.UserProfile != null && a.UserProfile.Id == model.UserId);
+
+                if (takenByAnotherArtist)
+                {
+                    ModelState.AddModelError(nameof(model.UserId), "This user is already linked to another artist.");
+                }
+            }
+        }
+
+        if (!ModelState.IsValid)
+        {
+            model.IsMod = canModerate;
+            if (canModerate)
+            {
+                await PopulateUsersDropdownAsync(model, artist.UserProfile?.Id);
+            }
+            else
+            {
+                model.ModerationStatus = artist.ModerationStatus ?? ModerationStatus.Pending;
+            }
+            return View(model);
+        }
+
+        if (canModerate)
+        {
+            // Admin/Moderator updates the live record directly
+            artist.Name = model.Name;
+            artist.Bio = model.Bio ?? string.Empty;
+            artist.ModerationStatus = model.ModerationStatus;
+            artist.UserProfile = selectedUser;
+
+            if (selectedUser != null && !await _userManager.IsInRoleAsync(selectedUser, "Artist"))
+            {
+                await _userManager.AddToRoleAsync(selectedUser, "Artist");
+            }
+
+            TempData["StatusMessage"] = "Artist updated successfully.";
+        }
+        else
+        {
+            // Listener creates a separate pending draft without touching the live artist
+            var proposedEdit = new Artist
+            {
+                Name = model.Name,
+                Bio = model.Bio ?? string.Empty,
+                ModerationStatus = ModerationStatus.Pending,
+                OriginalArtistId = artist.Id
+            };
+
+            _context.Artists.Add(proposedEdit);
+            TempData["StatusMessage"] = "Your suggested edits have been submitted and are pending moderation.";
+        }
+
+        await _context.SaveChangesAsync();
+        return RedirectToAction(nameof(Index));
+    }
+
+    // POST: /Artists/Approve
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = "Admin,Moderator")]
+    public async Task<IActionResult> Approve(EditArtistViewModel model)
+    {
+        var suggestion = await _context.Artists
+            .Include(a => a.OriginalArtist)
+            .FirstOrDefaultAsync(a => a.Id == model.Id);
+
+        if (suggestion == null || suggestion.OriginalArtist == null)
+        {
+            return NotFound();
+        }
+
+        if (!ModelState.IsValid)
+        {
+            model.IsMod = true;
+            model.OriginalArtistId = suggestion.OriginalArtistId;
+            model.OriginalArtistName = suggestion.OriginalArtist.Name;
+            return View("Edit", model);
+        }
+
+        // Update the original artist and delete the suggestion record
+        suggestion.OriginalArtist.Name = model.Name;
+        suggestion.OriginalArtist.Bio = model.Bio ?? string.Empty;
+
+        _context.Artists.Remove(suggestion);
+        await _context.SaveChangesAsync();
+
+        TempData["StatusMessage"] = $"Changes applied to '{suggestion.OriginalArtist.Name}' and suggestion removed.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    // POST: /Artists/Reject
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = "Admin,Moderator")]
+    public async Task<IActionResult> Reject(int id)
+    {
+        var suggestion = await _context.Artists
+            .FirstOrDefaultAsync(a => a.Id == id);
+
+        if (suggestion == null || suggestion.OriginalArtistId == null)
+        {
+            return NotFound();
+        }
+
+        _context.Artists.Remove(suggestion);
+        await _context.SaveChangesAsync();
+
+        TempData["StatusMessage"] = "Edit suggestion rejected and deleted.";
+        return RedirectToAction(nameof(Index));
     }
 
     // GET: ARTISTS/Delete/5
+    [Authorize(Roles = "Admin,Moderator")]
     public async Task<IActionResult> Delete(int? id)
     {
         if (id == null)
@@ -162,7 +396,9 @@ public class ArtistsController : Controller
 
         var artist = await _context.Artists
             .FirstOrDefaultAsync(m => m.Id == id);
-        if (artist == null)
+
+        // Do not open Delete page for listener edit suggestions
+        if (artist == null || artist.OriginalArtistId != null)
         {
             return NotFound();
         }
@@ -173,14 +409,17 @@ public class ArtistsController : Controller
     // POST: ARTISTS/Delete/5
     [HttpPost, ActionName("Delete")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> DeleteConfirmed(int? id)
+    [Authorize(Roles = "Admin,Moderator")]
+    public async Task<IActionResult> DeleteConfirmed(int id)
     {
         var artist = await _context.Artists.FindAsync(id);
-        if (artist != null)
+
+        if (artist == null || artist.OriginalArtistId != null)
         {
-            _context.Artists.Remove(artist);
+            return NotFound();
         }
 
+        _context.Artists.Remove(artist);
         await _context.SaveChangesAsync();
         return RedirectToAction(nameof(Index));
     }
@@ -190,21 +429,40 @@ public class ArtistsController : Controller
         return _context.Artists.Any(e => e.Id == id);
     }
 
-    //private async Task<bool> IsModeratorAsync()
-    //{
-    //    var authResult = await _authorizationService.AuthorizeAsync(User, "CanModerateContent");
-    //    return authResult.Succeeded;
-    //}
-
     private async Task PopulateUsersDropdownAsync(CreateArtistViewModel model)
     {
+        var linkedUserIds = await _context.Artists
+            .IgnoreQueryFilters()
+            .Where(a => a.UserProfile != null)
+            .Select(a => a.UserProfile!.Id)
+            .ToListAsync();
 
         model.AvailableUsers = await _userManager.Users
+            .Where(u => !linkedUserIds.Contains(u.Id))
             .OrderBy(u => u.Email)
             .Select(u => new SelectListItem
             {
                 Value = u.Id,
-                Text = $"{u.UserName}"
+                Text = $"{u.UserName} ({u.Email})"
+            })
+            .ToListAsync();
+    }
+
+    private async Task PopulateUsersDropdownAsync(EditArtistViewModel model, string? currentUserId)
+    {
+        var linkedUserIds = await _context.Artists
+            .IgnoreQueryFilters()
+            .Where(a => a.UserProfile != null && a.UserProfile.Id != currentUserId)
+            .Select(a => a.UserProfile!.Id)
+            .ToListAsync();
+
+        model.AvailableUsers = await _userManager.Users
+            .Where(u => !linkedUserIds.Contains(u.Id))
+            .OrderBy(u => u.Email)
+            .Select(u => new SelectListItem
+            {
+                Value = u.Id,
+                Text = $"{u.UserName} ({u.Email})"
             })
             .ToListAsync();
     }

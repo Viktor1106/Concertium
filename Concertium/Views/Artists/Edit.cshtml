@@ -1,50 +1,97 @@
-@model Concertium.Models.Artist
+@using Concertium.Models
+@model Concertium.ViewModels.Artists.EditArtistViewModel
 
 @{
-    ViewData["Title"] = "Edit";
+    ViewData["Title"] = Model.IsEditSuggestion ? "Review Suggested Edit" : "Edit Artist";
 }
 
-<h1>Edit</h1>
-
-<h4>Artist</h4>
-It will be a page used by all users, by a simple user shouldn't be able to change moderation status.
+<h1>@ViewData["Title"]</h1>
 <hr />
+
+@if (Model.IsEditSuggestion)
+{
+    <div class="alert alert-warning">
+        Suggested edit for <strong>@Model.OriginalArtistName</strong>
+    </div>
+}
+
 <div class="row">
-    <div class="col-md-4">
-        <form asp-action="Edit">
+    <div class="col-md-6">
+        <form asp-action="Edit" method="post">
             <div asp-validation-summary="ModelOnly" class="text-danger"></div>
             <input type="hidden" asp-for="Id" />
-            <div class="form-group">
-                <label asp-for="UserProfile" class="control-label"></label>
-                <input asp-for="UserProfile" class="form-control" />
-                <span asp-validation-for="UserProfile" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <label asp-for="Name" class="control-label"></label>
+
+            <div class="mb-3">
+                <label asp-for="Name" class="form-label"></label>
                 <input asp-for="Name" class="form-control" />
                 <span asp-validation-for="Name" class="text-danger"></span>
             </div>
-            <div class="form-group">
-                <label asp-for="Bio" class="control-label"></label>
-                <input asp-for="Bio" class="form-control" />
+
+            <div class="mb-3">
+                <label asp-for="Bio" class="form-label"></label>
+                <textarea asp-for="Bio" class="form-control" rows="4" placeholder="Brief information about the artist or band..."></textarea>
                 <span asp-validation-for="Bio" class="text-danger"></span>
             </div>
-            <div class="form-group">
-                <label asp-for="ModerationStatus" class="control-label"></label>
-                <input asp-for="ModerationStatus" class="form-control" />
-                <span asp-validation-for="ModerationStatus" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <input type="submit" value="Save" class="btn btn-primary" />
+
+            @if (!Model.IsEditSuggestion)
+            {
+                @if (Model.IsMod)
+                {
+                    <div class="mb-3">
+                        <label asp-for="UserId" class="form-label"></label>
+                        <select asp-for="UserId" asp-items="Model.AvailableUsers" id="user-select" class="form-select">
+                            <option value="">-- Not linked to a user --</option>
+                        </select>
+                        <span asp-validation-for="UserId" class="text-danger"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="ModerationStatus" class="form-label"></label>
+                        <select asp-for="ModerationStatus"
+                                asp-items="Html.GetEnumSelectList<ModerationStatus>()"
+                                class="form-select">
+                        </select>
+                        <span asp-validation-for="ModerationStatus" class="text-danger"></span>
+                    </div>
+                }
+                else
+                {
+                    <div class="mb-3">
+                        <label class="form-label">Moderation Status:</label>
+                        <div>
+                            <span class="badge bg-secondary">@Model.ModerationStatus</span>
+                        </div>
+                    </div>
+                }
+            }
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Save</button>
+
+                @if (Model.IsEditSuggestion && Model.IsMod)
+                {
+                    <button type="submit" asp-action="Approve" class="btn btn-success">Approve</button>
+                    <button type="submit"
+                            asp-action="Reject"
+                            formnovalidate
+                            class="btn btn-danger"
+                            onclick="return confirm('Reject and delete this edit suggestion?');">
+                        Reject
+                    </button>
+                }
+
+                <a asp-action="Index" class="btn btn-outline-secondary">Back to List</a>
             </div>
         </form>
     </div>
 </div>
 
-<div>
-    <a asp-action="Index">Back to List</a>
-</div>
-
 @section Scripts {
-    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        const userSelect = document.getElementById('user-select');
+        if (userSelect && typeof TomSelect !== 'undefined') {
+            new TomSelect('#user-select', { allowEmptyOption: true });
+        }
+    </script>
 }

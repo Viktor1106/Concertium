@@ -1,9 +1,9 @@
-@using Microsoft.AspNetCore.Authorization
-@inject IAuthorizationService AuthorizationService
+@using Concertium.Models
 @model Concertium.ViewModels.Artists.CreateArtistViewModel
 
 @{
     ViewData["Title"] = "Create";
+    bool canModerate = User.IsInRole("Admin") || User.IsInRole("Moderator");
 }
 
 <h1>Create</h1>
@@ -27,13 +27,26 @@
                 <span asp-validation-for="Bio" class="text-danger"></span>
             </div>
 
-            <div class="mb-3">
-                <label asp-for="UserId" class="form-label"></label>
-                <select asp-for="UserId" asp-items="Model.AvailableUsers" id="user-select" class="form-select">
-                    <option value="">-- Не прив'язувати користувача --</option>
-                </select>
-                <span asp-validation-for="UserId" class="text-danger"></span>
-            </div>
+            @if (canModerate)
+            {
+                <div class="mb-3">
+                    <label asp-for="UserId" class="form-label"></label>
+                    <select asp-for="UserId" asp-items="Model.AvailableUsers" id="user-select" class="form-select">
+                        <option value="">-- Don't connect user --</option>
+                    </select>
+                    <span asp-validation-for="UserId" class="text-danger"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="ModerationStatus" class="form-label"></label>
+                    <select asp-for="ModerationStatus"
+                            asp-items="Html.GetEnumSelectList<ModerationStatus>()"
+                            class="form-select">
+                    </select>
+                    <span asp-validation-for="ModerationStatus" class="text-danger"></span>
+                </div>
+            }
+
             <div class="form-group">
                 <input type="submit" value="Create" class="btn btn-primary" />
             </div>

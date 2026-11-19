@@ -115,10 +115,15 @@ namespace Concertium.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int?>("OriginalArtistId")
+                        .HasColumnType("int");
+
                     b.Property<string>("UserProfileId")
                         .HasColumnType("nvarchar(450)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OriginalArtistId");
 
                     b.HasIndex("UserProfileId");
 
@@ -264,9 +269,15 @@ namespace Concertium.Data.Migrations
 
             modelBuilder.Entity("Concertium.Models.Artist", b =>
                 {
+                    b.HasOne("Concertium.Models.Artist", "OriginalArtist")
+                        .WithMany()
+                        .HasForeignKey("OriginalArtistId");
+
                     b.HasOne("Concertium.Data.ApplicationUser", "UserProfile")
                         .WithMany()
                         .HasForeignKey("UserProfileId");
+
+                    b.Navigation("OriginalArtist");
 
                     b.Navigation("UserProfile");
                 });

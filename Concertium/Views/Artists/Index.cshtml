@@ -1,4 +1,5 @@
-@model IEnumerable<Concertium.Models.Artist>
+@using Concertium.ViewModels.Artists
+@model IndexArtistViewModel
 
 @{
     ViewData["Title"] = "Index";
@@ -6,47 +7,70 @@
 
 <h1>Index</h1>
 
-<p>
-    <a asp-action="Create">Create New</a>
-</p>
+@if (Model.IsMod)
+{
+    <p>
+        <a asp-action="Create">Create New</a>
+    </p>
+}
+@if (TempData["StatusMessage"] != null)
+{
+    <div class="alert alert-info alert-dismissible fade show" role="alert">
+        @TempData["StatusMessage"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
 <table class="table">
     <thead>
         <tr>
             <th>
-                Artist's Username
+                @Html.DisplayNameFor(vM => vM.Artists.First().Name) @* Maybe use FirstOrDefault *@
             </th>
             <th>
-                @Html.DisplayNameFor(model => model.Name)
+                @Html.DisplayNameFor(model => model.Artists.First().Bio)
             </th>
-            <th>
-                @Html.DisplayNameFor(model => model.Bio)
-            </th>
-            <th>
-                @Html.DisplayNameFor(model => model.ModerationStatus)
-            </th>
-            <th></th>
+            @if (Model.IsMod)
+            {
+                <th>
+                    @Html.DisplayNameFor(model => model.Artists.First().ModerationStatus)
+                </th>
+            }
         </tr>
     </thead>
     <tbody>
-@foreach (var item in Model) {
+@foreach (var item in Model.Artists) {
         <tr>
-            <td>
-                @Html.DisplayFor(model => item.UserProfile.UserName)
-            </td>
             <td>
                 @Html.DisplayFor(model => item.Name)
             </td>
             <td>
                 @Html.DisplayFor(model => item.Bio)
             </td>
-            <td>
-                @Html.DisplayFor(model => item.ModerationStatus)
-            </td>
-            <td>
-                <a asp-action="Edit" asp-route-id="@item.Id">Edit</a> |
-                <a asp-action="Details" asp-route-id="@item.Id">Details</a> |
-                <a asp-action="Delete" asp-route-id="@item.Id">Delete</a>
-            </td>
+                @if (Model.IsMod)
+                {
+                    <td>
+                        <span class="badge @(item.ModerationStatus == ModerationStatus.Approved ? "bg-success" : item.ModerationStatus == ModerationStatus.Pending ? "bg-warning text-dark" : "bg-danger")">
+                            @item.ModerationStatus
+                        </span>
+                        @if (item.OriginalArtist != null)
+                        {
+                            <small class="text-muted d-block">Edit for: @item.OriginalArtist.Name</small>
+                        }
+                    </td>
+                }
+                <td>
+                    <a asp-action="Edit" asp-route-id="@item.Id">Edit</a>
+                    @if (item.OriginalArtistId == null)
+                    {
+                        <text> | </text>
+                        <a asp-action="Details" asp-route-id="@item.Id">Details</a>
+                        @if (Model.IsMod)
+                        {
+                            <text> | </text>
+                            <a asp-action="Delete" asp-route-id="@item.Id">Delete</a>
+                        }
+                    }
+                </td>
         </tr>
 }
     </tbody>

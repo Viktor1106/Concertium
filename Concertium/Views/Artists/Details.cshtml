@@ -1,4 +1,4 @@
-@model Concertium.Models.Artist
+@model Concertium.ViewModels.Artists.DetailsArtistViewModel
 
 @{
     ViewData["Title"] = "Details";
@@ -11,35 +11,33 @@
     <hr />
     <dl class="row">
         <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.UserProfile)
+            @Html.DisplayNameFor(model => model.Artist.Name)
         </dt>
         <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.UserProfile)
+            @Html.DisplayFor(model => model.Artist.Name)
         </dd>
-    </dl>
         <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.Name)
+            @Html.DisplayNameFor(model => model.Artist.Bio)
         </dt>
         <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.Name)
+            @Html.DisplayFor(model => model.Artist.Bio)
         </dd>
-    </dl>
+    @if (Model.IsMod)
+            {
         <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.Bio)
+            @Html.DisplayNameFor(model => model.Artist.ModerationStatus)
         </dt>
         <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.Bio)
-        </dd>
-    </dl>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.ModerationStatus)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.ModerationStatus)
-        </dd>
+            @Html.DisplayFor(model => model.Artist.ModerationStatus)
+            </dd>            
+        }
     </dl>
 </div>
 <div>
-    <a asp-action="Edit" asp-route-id="@Model?.Id">Edit</a> |
+    @if (Model.IsMod)
+            {
+    <a asp-action="Edit" asp-route-id="@Model?.Artist.Id">Edit</a>  
+            }
+    |
     <a asp-action="Index">Back to List</a>
 </div>
