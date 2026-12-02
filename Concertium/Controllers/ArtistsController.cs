@@ -226,6 +226,7 @@ public class ArtistsController : Controller
     // POST: /Artists/Edit/5
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [Authorize]
     public async Task<IActionResult> Edit(int id, EditArtistViewModel model)
     {
         if (id != model.Id)
@@ -244,98 +245,128 @@ public class ArtistsController : Controller
         }
 
         bool canModerate = CanModerate();
-
-        if (!canModerate && (artist.OriginalArtistId != null || artist.ModerationStatus != ModerationStatus.Approved))
+        if (!CanEditArtist(artist, canModerate))
         {
             return NotFound();
         }
 
-        // Save changes to a listener's edit suggestion without approving it yet
         if (artist.OriginalArtistId != null)
         {
-            if (!ModelState.IsValid)
-            {
-                model.IsMod = canModerate;
-                model.OriginalArtistId = artist.OriginalArtistId;
-                model.OriginalArtistName = artist.OriginalArtist?.Name;
-                return View(model);
-            }
-
-            artist.Name = model.Name;
-            artist.Bio = model.Bio ?? string.Empty;
-
-            await _context.SaveChangesAsync();
-            TempData["StatusMessage"] = "Suggested edit saved.";
-            return RedirectToAction(nameof(Index));
+            return await SaveEditSuggestionAsync(artist, model);
         }
 
-        ApplicationUser? selectedUser = null;
-
-        if (canModerate && !string.IsNullOrEmpty(model.UserId))
-        {
-            selectedUser = await _userManager.FindByIdAsync(model.UserId);
-            if (selectedUser == null)
-            {
-                ModelState.AddModelError(nameof(model.UserId), "The selected user was not found.");
-            }
-            else
-            {
-                bool takenByAnotherArtist = await _context.Artists
-                    .AnyAsync(a => a.Id != id && a.UserProfile != null && a.UserProfile.Id == model.UserId);
-
-                if (takenByAnotherArtist)
-                {
-                    ModelState.AddModelError(nameof(model.UserId), "This user is already linked to another artist.");
-                }
-            }
-        }
+        ApplicationUser? selectedUser = canModerate
+            ? await ValidateAndResolveLinkedUserAsync(model.UserId)
+            : null;
 
         if (!ModelState.IsValid)
         {
-            model.IsMod = canModerate;
-            if (canModerate)
-            {
-                await PopulateUsersDropdownAsync(model, artist.UserProfile?.Id);
-            }
-            else
-            {
-                model.ModerationStatus = artist.ModerationStatus ?? ModerationStatus.Pending;
-            }
+            await PrepareEditViewModelAsync(model, artist, canModerate);
             return View(model);
         }
 
-        if (canModerate)
+        if (canModerate || IsArtistOwner(artist))
         {
-            // Admin/Moderator updates the live record directly
-            artist.Name = model.Name;
-            artist.Bio = model.Bio ?? string.Empty;
-            artist.ModerationStatus = model.ModerationStatus;
-            artist.UserProfile = selectedUser;
-
-            if (selectedUser != null && !await _userManager.IsInRoleAsync(selectedUser, "Artist"))
-            {
-                await _userManager.AddToRoleAsync(selectedUser, "Artist");
-            }
-
+            await ApplyDirectArtistUpdateAsync(artist, model, selectedUser, canModerate);
             TempData["StatusMessage"] = "Artist updated successfully.";
         }
         else
         {
-            // Listener creates a separate pending draft without touching the live artist
-            var proposedEdit = new Artist
-            {
-                Name = model.Name,
-                Bio = model.Bio ?? string.Empty,
-                ModerationStatus = ModerationStatus.Pending,
-                OriginalArtistId = artist.Id
-            };
-
-            _context.Artists.Add(proposedEdit);
+            CreatePendingEditSuggestion(artist.Id, model);
             TempData["StatusMessage"] = "Your suggested edits have been submitted and are pending moderation.";
         }
 
         await _context.SaveChangesAsync();
         return RedirectToAction(nameof(Index));
+    }
+
+    private static bool CanEditArtist(Artist artist, bool canModerate)
+    {
+        return canModerate || (artist.OriginalArtistId == null && artist.ModerationStatus == ModerationStatus.Approved);
+    }
+
+    private async Task<IActionResult> SaveEditSuggestionAsync(Artist suggestion, EditArtistViewModel model)
+    {
+        if (!ModelState.IsValid)
+        {
+            model.IsMod = true;
+            model.OriginalArtistId = suggestion.OriginalArtistId;
+            model.OriginalArtistName = suggestion.OriginalArtist?.Name;
+            return View(nameof(Edit), model);
+        }
+
+        suggestion.Name = model.Name;
+        suggestion.Bio = model.Bio ?? string.Empty;
+
+        await _context.SaveChangesAsync();
+        TempData["StatusMessage"] = "Suggested edit saved.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    private async Task<ApplicationUser?> ValidateAndResolveLinkedUserAsync(string? userId)
+    {
+        if (string.IsNullOrEmpty(userId))
+        {
+            return null;
+        }
+
+        var user = await _userManager.FindByIdAsync(userId);
+        if (user == null)
+        {
+            ModelState.AddModelError(nameof(EditArtistViewModel.UserId), "The selected user was not found.");
+        }
+
+        return user;
+    }
+
+    private async Task PrepareEditViewModelAsync(EditArtistViewModel model, Artist artist, bool canModerate)
+    {
+        model.IsMod = canModerate;
+
+        if (canModerate)
+        {
+            await PopulateUsersDropdownAsync(model);
+        }
+        else
+        {
+            model.ModerationStatus = artist.ModerationStatus ?? ModerationStatus.Pending;
+        }
+    }
+
+    private async Task ApplyDirectArtistUpdateAsync(
+        Artist artist,
+        EditArtistViewModel model,
+        ApplicationUser? selectedUser,
+        bool canModerate)
+    {
+        artist.Name = model.Name;
+        artist.Bio = model.Bio ?? string.Empty;
+
+        if (!canModerate)
+        {
+            return;
+        }
+
+        artist.ModerationStatus = model.ModerationStatus;
+        artist.UserProfile = selectedUser;
+
+        if (selectedUser != null && !await _userManager.IsInRoleAsync(selectedUser, "Artist"))
+        {
+            await _userManager.AddToRoleAsync(selectedUser, "Artist");
+        }
+    }
+
+    private void CreatePendingEditSuggestion(int originalArtistId, EditArtistViewModel model)
+    {
+        var proposedEdit = new Artist
+        {
+            Name = model.Name,
+            Bio = model.Bio ?? string.Empty,
+            ModerationStatus = ModerationStatus.Pending,
+            OriginalArtistId = originalArtistId
+        };
+
+        _context.Artists.Add(proposedEdit);
     }
 
     // POST: /Artists/Approve
@@ -456,16 +487,9 @@ public class ArtistsController : Controller
             .ToListAsync();
     }
 
-    private async Task PopulateUsersDropdownAsync(EditArtistViewModel model, string? currentUserId)
+    private async Task PopulateUsersDropdownAsync(EditArtistViewModel model, string? currentUserId = null)
     {
-        var linkedUserIds = await _context.Artists
-            .IgnoreQueryFilters()
-            .Where(a => a.UserProfile != null && a.UserProfile.Id != currentUserId)
-            .Select(a => a.UserProfile!.Id)
-            .ToListAsync();
-
         model.AvailableUsers = await _userManager.Users
-            .Where(u => !linkedUserIds.Contains(u.Id))
             .OrderBy(u => u.Email)
             .Select(u => new SelectListItem
             {
