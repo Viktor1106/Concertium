@@ -57,6 +57,7 @@ public class ArtistsController : Controller
         }
 
         var artist = await _context.Artists
+            .AsNoTracking()
             .Include(a => a.UserProfile)
             .FirstOrDefaultAsync(m => m.Id == id);
 
@@ -76,8 +77,15 @@ public class ArtistsController : Controller
 
         var vm = new DetailsArtistViewModel
         {
-            Artist = artist,
-            IsMod = canModerate
+            Id = artist.Id,
+            Name = artist.Name,
+            Bio = artist.Bio,
+            IsArtistOwner = IsArtistOwner(artist),
+            IsMod = canModerate,
+            ModerationStatus = canModerate ? artist.ModerationStatus : null,
+            LinkedUserName = canModerate && artist.UserProfile != null
+                ? $"{artist.UserProfile.UserName} ({artist.UserProfile.Email})"
+                : null
         };
 
         return View(vm);
@@ -465,5 +473,16 @@ public class ArtistsController : Controller
                 Text = $"{u.UserName} ({u.Email})"
             })
             .ToListAsync();
+    }
+
+    /// <summary>
+    /// Check if the current user is the artist that's requested
+    /// </summary>
+    /// <param name="artist"></param>
+    /// <returns></returns>
+    private bool IsArtistOwner(Artist artist)
+    {
+        var currentUserId = _userManager.GetUserId(User);
+        return currentUserId != null && artist.UserProfile?.Id == currentUserId;
     }
 }

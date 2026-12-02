@@ -1,43 +1,51 @@
 @model Concertium.ViewModels.Artists.DetailsArtistViewModel
 
 @{
-    ViewData["Title"] = "Details";
+    ViewData["Title"] = "Artist Details";
 }
 
-<h1>Details</h1>
+<h1>@Model.Name</h1>
 
 <div>
-    <h4>Artist</h4>
     <hr />
     <dl class="row">
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.Artist.Name)
+        <dt class="col-sm-3">
+            @Html.DisplayNameFor(model => model.Name)
         </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.Artist.Name)
+        <dd class="col-sm-9">
+            @Html.DisplayFor(model => model.Name)
         </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.Artist.Bio)
+
+        <dt class="col-sm-3">
+            @Html.DisplayNameFor(model => model.Bio)
         </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.Artist.Bio)
+        <dd class="col-sm-9">
+            @(string.IsNullOrWhiteSpace(Model.Bio) ? "No biography provided." : Model.Bio)
         </dd>
-    @if (Model.IsMod)
-            {
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.Artist.ModerationStatus)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.Artist.ModerationStatus)
-            </dd>            
+
+        @if (Model.IsMod)
+        {
+            <dt class="col-sm-3">
+                @Html.DisplayNameFor(model => model.LinkedUserName)
+            </dt>
+            <dd class="col-sm-9">
+                @(Model.LinkedUserName ?? "Not linked")
+            </dd>
+
+            <dt class="col-sm-3">
+                @Html.DisplayNameFor(model => model.ModerationStatus)
+            </dt>
+            <dd class="col-sm-9">
+                @Html.DisplayFor(model => model.ModerationStatus)
+            </dd>
         }
     </dl>
 </div>
-<div>
-    @if (Model.IsMod)
-            {
-    <a asp-action="Edit" asp-route-id="@Model?.Artist.Id">Edit</a>  
-            }
-    |
-    <a asp-action="Index">Back to List</a>
+
+<div class="d-flex gap-2">
+    @if (Model.IsMod || Model.IsArtistOwner)
+    {
+        <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-primary">Edit</a>
+    }
+    <a asp-action="Index" class="btn btn-outline-secondary">Back to List</a>
 </div>
