@@ -1,0 +1,81 @@
+﻿@using Concertium.Models
+@using Concertium.ViewModels.Venues
+@model IndexVenueViewModel
+
+@{
+    ViewData["Title"] = "Venues";
+}
+
+<h1>Venues</h1>
+
+<div class="d-flex gap-2 mb-3">
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <a asp-action="Create" class="btn btn-primary">Add New Venue</a>
+    }
+    <a asp-action="Map" class="btn btn-outline-secondary">Open Interactive Map</a>
+</div>
+
+@if (TempData["StatusMessage"] != null)
+{
+    <div class="alert alert-info alert-dismissible fade show" role="alert">
+        @TempData["StatusMessage"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+<table class="table">
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>City</th>
+            <th>Address</th>
+            @if (Model.IsMod)
+            {
+                <th>Status</th>
+            }
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var item in Model.Venues)
+        {
+            <tr>
+                <td>@item.Name</td>
+                <td>@item.City</td>
+                <td>@item.Address</td>
+                @if (Model.IsMod)
+                {
+                    <td>
+                        <span class="badge @(item.ModerationStatus == ModerationStatus.Approved ? "bg-success" : item.ModerationStatus == ModerationStatus.Pending ? "bg-warning text-dark" : "bg-danger")">
+                            @item.ModerationStatus
+                        </span>
+                        @if (item.OriginalVenue != null)
+                        {
+                            <small class="text-muted d-block">Edit for: @item.OriginalVenue.Name</small>
+                        }
+                    </td>
+                }
+                <td>
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
+                        <a asp-action="Edit" asp-route-id="@item.Id">Edit</a>
+                    }
+                    @if (item.OriginalVenueId == null)
+                    {
+                        if (User.Identity?.IsAuthenticated == true)
+                        {
+                            <text> | </text>
+                        }
+                        <a asp-action="Details" asp-route-id="@item.Id">Details</a>
+                        @if (Model.IsMod)
+                        {
+                            <text> | </text>
+                            <a asp-action="Delete" asp-route-id="@item.Id">Delete</a>
+                        }
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

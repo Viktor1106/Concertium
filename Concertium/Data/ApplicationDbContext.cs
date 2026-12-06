@@ -21,9 +21,17 @@ namespace Concertium.Data
                 .HasIndex(b => b.Email)
                 .IsUnique();
 
+            builder.Entity<Venue>(entity =>
+            {
+                entity.HasOne(v => v.OriginalVenue)
+                    .WithMany(v => v.SuggestedEdits)
+                    .HasForeignKey(v => v.OriginalVenueId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
 
         }
 
         public DbSet<Artist> Artists { get; set; }
+        public DbSet<Venue> Venues { get; set; }
     }
 }

@@ -130,6 +130,52 @@ namespace Concertium.Data.Migrations
                     b.ToTable("Artist", (string)null);
                 });
 
+            modelBuilder.Entity("Concertium.Models.Venue", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<double>("Latitude")
+                        .HasColumnType("float");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("float");
+
+                    b.Property<int?>("ModerationStatus")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int?>("OriginalVenueId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OriginalVenueId");
+
+                    b.ToTable("Venues");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
                 {
                     b.Property<string>("Id")
@@ -282,6 +328,16 @@ namespace Concertium.Data.Migrations
                     b.Navigation("UserProfile");
                 });
 
+            modelBuilder.Entity("Concertium.Models.Venue", b =>
+                {
+                    b.HasOne("Concertium.Models.Venue", "OriginalVenue")
+                        .WithMany("SuggestedEdits")
+                        .HasForeignKey("OriginalVenueId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("OriginalVenue");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -331,6 +387,11 @@ namespace Concertium.Data.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Concertium.Models.Venue", b =>
+                {
+                    b.Navigation("SuggestedEdits");
                 });
 #pragma warning restore 612, 618
         }

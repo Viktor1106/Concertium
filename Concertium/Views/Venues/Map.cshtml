@@ -1,0 +1,30 @@
+﻿@{
+    ViewData["Title"] = "Venues Map";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+    <link rel="stylesheet" href="~/css/venues.css" asp-append-version="true" />
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1>Venues Map</h1>
+    <div class="d-flex gap-2">
+        @if (User.Identity?.IsAuthenticated == true)
+        {
+            <a asp-action="Create" class="btn btn-primary">Add New Venue</a>
+        }
+        <a asp-action="Index" class="btn btn-outline-secondary">Venues List</a>
+    </div>
+</div>
+
+<div id="venues-overview-map"
+     class="venue-map-full"
+     data-url="@Url.Action("GetMapData", "Venues")"
+     data-details-url="@Url.Action("Details", "Venues")">
+</div>
+
+@section Scripts {
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <script src="~/js/venues-map.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,69 @@
+﻿@using System.Globalization
+@model Concertium.ViewModels.Venues.DetailsVenueViewModel
+
+@{
+    ViewData["Title"] = "Venue Details";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+    <link rel="stylesheet" href="~/css/venues.css" asp-append-version="true" />
+}
+
+<h1>Venue Details</h1>
+
+<div class="row">
+    <div class="col-md-5">
+        <h4>@Model.Name</h4>
+        <hr />
+        <dl class="row">
+            <dt class="col-sm-4">@Html.DisplayNameFor(m => m.City)</dt>
+            <dd class="col-sm-8">@Html.DisplayFor(m => m.City)</dd>
+
+            <dt class="col-sm-4">@Html.DisplayNameFor(m => m.Address)</dt>
+            <dd class="col-sm-8">@Html.DisplayFor(m => m.Address)</dd>
+
+            <dt class="col-sm-4">@Html.DisplayNameFor(m => m.Description)</dt>
+            <dd class="col-sm-8">
+                @(string.IsNullOrWhiteSpace(Model.Description) ? "No description provided." : Model.Description)
+            </dd>
+
+            <dt class="col-sm-4">Coordinates</dt>
+            <dd class="col-sm-8">
+                @Model.Latitude.ToString(CultureInfo.InvariantCulture), @Model.Longitude.ToString(CultureInfo.InvariantCulture)
+            </dd>
+
+            @if (Model.IsMod)
+            {
+                <dt class="col-sm-4">@Html.DisplayNameFor(m => m.ModerationStatus)</dt>
+                <dd class="col-sm-8">@Html.DisplayFor(m => m.ModerationStatus)</dd>
+            }
+        </dl>
+
+        <div class="d-flex gap-2 mt-3">
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-primary">
+                    @(Model.IsMod ? "Edit" : "Suggest Edit")
+                </a>
+            }
+            <a asp-action="Map" class="btn btn-outline-primary">View on Map</a>
+            <a asp-action="Index" class="btn btn-outline-secondary">Back to List</a>
+        </div>
+    </div>
+
+    <div class="col-md-7">
+        <div id="venue-details-map"
+             class="venue-map-details"
+             data-lat="@Model.Latitude.ToString(CultureInfo.InvariantCulture)"
+             data-lng="@Model.Longitude.ToString(CultureInfo.InvariantCulture)"
+             data-name="@Model.Name"
+             data-address="@Model.City, @Model.Address">
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <script src="~/js/venues-map.js" asp-append-version="true"></script>
+}

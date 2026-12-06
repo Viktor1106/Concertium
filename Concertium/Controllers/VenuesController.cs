@@ -1,0 +1,430 @@
+﻿using Concertium.Data;
+using Concertium.Models;
+using Concertium.ViewModels.Venues;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace Concertium.Controllers
+{
+    public class VenuesController : Controller
+    {
+        private readonly ApplicationDbContext _context;
+
+        public VenuesController(ApplicationDbContext context)
+        {
+            _context = context;
+        }
+
+        private bool CanModerate() => User.IsInRole("Admin") || User.IsInRole("Moderator");
+
+        // GET: /Venues
+        public async Task<IActionResult> Index()
+        {
+            bool canModerate = CanModerate();
+
+            var query = _context.Venues
+                .AsNoTracking()
+                .Include(v => v.OriginalVenue)
+                .AsQueryable();
+
+            if (!canModerate)
+            {
+                query = query.Where(v => v.ModerationStatus == ModerationStatus.Approved && v.OriginalVenueId == null);
+            }
+
+            var vm = new IndexVenueViewModel
+            {
+                Venues = await query.OrderBy(v => v.City).ThenBy(v => v.Name).ToListAsync(),
+                IsMod = canModerate
+            };
+
+            return View(vm);
+        }
+
+        // GET: /Venues/Details/5
+        public async Task<IActionResult> Details(int? id)
+        {
+            if (id == null)
+            {
+                return NotFound();
+            }
+
+            var venue = await _context.Venues
+                .AsNoTracking()
+                .FirstOrDefaultAsync(v => v.Id == id);
+
+            if (venue == null || venue.OriginalVenueId != null)
+            {
+                return NotFound();
+            }
+
+            bool canModerate = CanModerate();
+
+            if (!canModerate && venue.ModerationStatus != ModerationStatus.Approved)
+            {
+                return NotFound();
+            }
+
+            var vm = new DetailsVenueViewModel
+            {
+                Id = venue.Id,
+                Name = venue.Name,
+                City = venue.City,
+                Address = venue.Address,
+                Description = venue.Description,
+                Latitude = venue.Latitude,
+                Longitude = venue.Longitude,
+                ModerationStatus = canModerate ? venue.ModerationStatus : null,
+                IsMod = canModerate
+            };
+
+            return View(vm);
+        }
+
+        // GET: /Venues/Map
+        [HttpGet]
+        public IActionResult Map()
+        {
+            return View();
+        }
+
+        // GET: /Venues/GetMapData
+        [HttpGet]
+        public async Task<IActionResult> GetMapData()
+        {
+            var venues = await _context.Venues
+                .AsNoTracking()
+                .Where(v => v.ModerationStatus == ModerationStatus.Approved && v.OriginalVenueId == null)
+                .Select(v => new
+                {
+                    id = v.Id,
+                    name = v.Name,
+                    city = v.City,
+                    address = v.Address,
+                    latitude = v.Latitude,
+                    longitude = v.Longitude
+                })
+                .ToListAsync();
+
+            return Json(venues);
+        }
+
+        // GET: /Venues/Create
+        [HttpGet]
+        [Authorize]
+        public IActionResult Create()
+        {
+            var model = new CreateVenueViewModel
+            {
+                ModerationStatus = ModerationStatus.Approved
+            };
+
+            return View(model);
+        }
+
+        // POST: /Venues/Create
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize]
+        public async Task<IActionResult> Create(CreateVenueViewModel model)
+        {
+            bool canModerate = CanModerate();
+
+            if (!canModerate)
+            {
+                model.ModerationStatus = ModerationStatus.Pending;
+            }
+
+            if (!ModelState.IsValid)
+            {
+                return View(model);
+            }
+
+            var venue = new Venue
+            {
+                Name = model.Name,
+                City = model.City,
+                Address = model.Address,
+                Description = model.Description,
+                Latitude = model.Latitude,
+                Longitude = model.Longitude,
+                ModerationStatus = canModerate ? model.ModerationStatus : ModerationStatus.Pending,
+                OriginalVenueId = null
+            };
+
+            _context.Venues.Add(venue);
+            await _context.SaveChangesAsync();
+
+            TempData["StatusMessage"] = canModerate
+                ? $"Venue created with status '{venue.ModerationStatus}'."
+                : "Your venue suggestion has been submitted and is pending moderation.";
+
+            return RedirectToAction(nameof(Index));
+        }
+
+        // GET: /Venues/Edit/5
+        [HttpGet]
+        [Authorize]
+        public async Task<IActionResult> Edit(int? id)
+        {
+            if (id == null)
+            {
+                return NotFound();
+            }
+
+            var venue = await _context.Venues
+                .IgnoreQueryFilters()
+                .Include(v => v.OriginalVenue)
+                .FirstOrDefaultAsync(v => v.Id == id);
+
+            if (venue == null)
+            {
+                return NotFound();
+            }
+
+            bool canModerate = CanModerate();
+
+            if (!CanEditVenue(venue, canModerate))
+            {
+                return NotFound();
+            }
+
+            var model = new EditVenueViewModel
+            {
+                Id = venue.Id,
+                Name = venue.Name,
+                City = venue.City,
+                Address = venue.Address,
+                Description = venue.Description,
+                Latitude = venue.Latitude,
+                Longitude = venue.Longitude,
+                ModerationStatus = venue.ModerationStatus ?? ModerationStatus.Pending,
+                IsMod = canModerate,
+                OriginalVenueId = venue.OriginalVenueId,
+                OriginalVenueName = venue.OriginalVenue?.Name
+            };
+
+            return View(model);
+        }
+
+        // POST: /Venues/Edit/5
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize]
+        public async Task<IActionResult> Edit(int id, EditVenueViewModel model)
+        {
+            if (id != model.Id)
+            {
+                return NotFound();
+            }
+
+            var venue = await _context.Venues
+                .IgnoreQueryFilters()
+                .Include(v => v.OriginalVenue)
+                .FirstOrDefaultAsync(v => v.Id == id);
+
+            if (venue == null)
+            {
+                return NotFound();
+            }
+
+            bool canModerate = CanModerate();
+
+            if (!CanEditVenue(venue, canModerate))
+            {
+                return NotFound();
+            }
+
+            if (venue.OriginalVenueId != null)
+            {
+                return await SaveEditSuggestionAsync(venue, model);
+            }
+
+            if (!ModelState.IsValid)
+            {
+                model.IsMod = canModerate;
+                if (!canModerate)
+                {
+                    model.ModerationStatus = venue.ModerationStatus ?? ModerationStatus.Pending;
+                }
+                return View(model);
+            }
+
+            if (canModerate)
+            {
+                ApplyDirectVenueUpdate(venue, model);
+                TempData["StatusMessage"] = "Venue updated successfully.";
+            }
+            else
+            {
+                CreatePendingEditSuggestion(venue.Id, model);
+                TempData["StatusMessage"] = "Your suggested edits have been submitted and are pending moderation.";
+            }
+
+            await _context.SaveChangesAsync();
+            return RedirectToAction(nameof(Index));
+        }
+
+        // POST: /Venues/Approve
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin,Moderator")]
+        public async Task<IActionResult> Approve(EditVenueViewModel model)
+        {
+            var suggestion = await _context.Venues
+                .IgnoreQueryFilters()
+                .Include(v => v.OriginalVenue)
+                .FirstOrDefaultAsync(v => v.Id == model.Id);
+
+            if (suggestion == null || suggestion.OriginalVenue == null)
+            {
+                return NotFound();
+            }
+
+            if (!ModelState.IsValid)
+            {
+                model.IsMod = true;
+                model.OriginalVenueId = suggestion.OriginalVenueId;
+                model.OriginalVenueName = suggestion.OriginalVenue.Name;
+                return View(nameof(Edit), model);
+            }
+
+            ApplySuggestedChangesToOriginal(suggestion.OriginalVenue, model);
+            _context.Venues.Remove(suggestion);
+            await _context.SaveChangesAsync();
+
+            TempData["StatusMessage"] = $"Changes applied to '{suggestion.OriginalVenue.Name}' and suggestion removed.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        // POST: /Venues/Reject
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin,Moderator")]
+        public async Task<IActionResult> Reject(int id)
+        {
+            var suggestion = await _context.Venues
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(v => v.Id == id);
+
+            if (suggestion == null || suggestion.OriginalVenueId == null)
+            {
+                return NotFound();
+            }
+
+            _context.Venues.Remove(suggestion);
+            await _context.SaveChangesAsync();
+
+            TempData["StatusMessage"] = "Edit suggestion rejected and deleted.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        // GET: /Venues/Delete/5
+        [HttpGet]
+        [Authorize(Roles = "Admin,Moderator")]
+        public async Task<IActionResult> Delete(int? id)
+        {
+            if (id == null)
+            {
+                return NotFound();
+            }
+
+            var venue = await _context.Venues
+                .AsNoTracking()
+                .FirstOrDefaultAsync(v => v.Id == id);
+
+            if (venue == null || venue.OriginalVenueId != null)
+            {
+                return NotFound();
+            }
+
+            return View(venue);
+        }
+
+        // POST: /Venues/Delete/5
+        [HttpPost, ActionName("Delete")]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin,Moderator")]
+        public async Task<IActionResult> DeleteConfirmed(int id)
+        {
+            var venue = await _context.Venues.FindAsync(id);
+
+            if (venue == null || venue.OriginalVenueId != null)
+            {
+                return NotFound();
+            }
+
+            _context.Venues.Remove(venue);
+            await _context.SaveChangesAsync();
+
+            TempData["StatusMessage"] = "Venue deleted successfully.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        private static bool CanEditVenue(Venue venue, bool canModerate)
+        {
+            return canModerate || (venue.OriginalVenueId == null && venue.ModerationStatus == ModerationStatus.Approved);
+        }
+
+        private async Task<IActionResult> SaveEditSuggestionAsync(Venue suggestion, EditVenueViewModel model)
+        {
+            if (!ModelState.IsValid)
+            {
+                model.IsMod = true;
+                model.OriginalVenueId = suggestion.OriginalVenueId;
+                model.OriginalVenueName = suggestion.OriginalVenue?.Name;
+                return View(nameof(Edit), model);
+            }
+
+            suggestion.Name = model.Name;
+            suggestion.City = model.City;
+            suggestion.Address = model.Address;
+            suggestion.Description = model.Description;
+            suggestion.Latitude = model.Latitude;
+            suggestion.Longitude = model.Longitude;
+
+            await _context.SaveChangesAsync();
+            TempData["StatusMessage"] = "Suggested edit saved.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        private static void ApplyDirectVenueUpdate(Venue venue, EditVenueViewModel model)
+        {
+            venue.Name = model.Name;
+            venue.City = model.City;
+            venue.Address = model.Address;
+            venue.Description = model.Description;
+            venue.Latitude = model.Latitude;
+            venue.Longitude = model.Longitude;
+            venue.ModerationStatus = model.ModerationStatus;
+        }
+
+        private static void ApplySuggestedChangesToOriginal(Venue originalVenue, EditVenueViewModel model)
+        {
+            originalVenue.Name = model.Name;
+            originalVenue.City = model.City;
+            originalVenue.Address = model.Address;
+            originalVenue.Description = model.Description;
+            originalVenue.Latitude = model.Latitude;
+            originalVenue.Longitude = model.Longitude;
+        }
+
+        private void CreatePendingEditSuggestion(int originalVenueId, EditVenueViewModel model)
+        {
+            var proposedEdit = new Venue
+            {
+                Name = model.Name,
+                City = model.City,
+                Address = model.Address,
+                Description = model.Description,
+                Latitude = model.Latitude,
+                Longitude = model.Longitude,
+                ModerationStatus = ModerationStatus.Pending,
+                OriginalVenueId = originalVenueId
+            };
+
+            _context.Venues.Add(proposedEdit);
+        }
+    }
+}

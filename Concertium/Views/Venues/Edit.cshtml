@@ -1,0 +1,130 @@
+﻿@using System.Globalization
+@using Concertium.Models
+@model Concertium.ViewModels.Venues.EditVenueViewModel
+
+@{
+    ViewData["Title"] = Model.IsEditSuggestion ? "Review Suggested Venue Edit" : "Edit Venue";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+    <link rel="stylesheet" href="~/css/venues.css" asp-append-version="true" />
+}
+
+<h1>@ViewData["Title"]</h1>
+<hr />
+
+@if (Model.IsEditSuggestion)
+{
+    <div class="alert alert-warning">
+        Suggested edit for <strong>@Model.OriginalVenueName</strong>
+    </div>
+}
+
+<div class="row">
+    <div class="col-md-5">
+        <form asp-action="Edit" method="post">
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+            <input type="hidden" asp-for="Id" />
+
+            <div class="mb-3">
+                <label asp-for="Name" class="form-label"></label>
+                <input asp-for="Name" class="form-control" />
+                <span asp-validation-for="Name" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="City" class="form-label"></label>
+                <input asp-for="City" class="form-control" />
+                <span asp-validation-for="City" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Address" class="form-label"></label>
+                <input asp-for="Address" class="form-control" />
+                <span asp-validation-for="Address" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Description" class="form-label"></label>
+                <textarea asp-for="Description" class="form-control" rows="3"></textarea>
+                <span asp-validation-for="Description" class="text-danger"></span>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label asp-for="Latitude" class="form-label"></label>
+                    <input asp-for="Latitude"
+                           type="number"
+                           step="any"
+                           value="@Model.Latitude.ToString(CultureInfo.InvariantCulture)"
+                           class="form-control" />
+                    <span asp-validation-for="Latitude" class="text-danger"></span>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <label asp-for="Longitude" class="form-label"></label>
+                    <input asp-for="Longitude"
+                           type="number"
+                           step="any"
+                           value="@Model.Longitude.ToString(CultureInfo.InvariantCulture)"
+                           class="form-control" />
+                    <span asp-validation-for="Longitude" class="text-danger"></span>
+                </div>
+            </div>
+
+            @if (!Model.IsEditSuggestion)
+            {
+                @if (Model.IsMod)
+                {
+                    <div class="mb-3">
+                        <label asp-for="ModerationStatus" class="form-label"></label>
+                        <select asp-for="ModerationStatus"
+                                asp-items="Html.GetEnumSelectList<ModerationStatus>()"
+                                class="form-select">
+                        </select>
+                        <span asp-validation-for="ModerationStatus" class="text-danger"></span>
+                    </div>
+                }
+                else
+                {
+                    <div class="mb-3">
+                        <label class="form-label">Moderation Status:</label>
+                        <div>
+                            <span class="badge bg-secondary">@Model.ModerationStatus</span>
+                        </div>
+                    </div>
+                }
+            }
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Save</button>
+
+                @if (Model.IsEditSuggestion && Model.IsMod)
+                {
+                    <button type="submit" asp-action="Approve" class="btn btn-success">Approve</button>
+                    <button type="submit"
+                            asp-action="Reject"
+                            formnovalidate
+                            class="btn btn-danger"
+                            onclick="return confirm('Reject and delete this edit suggestion?');">
+                        Reject
+                    </button>
+                }
+
+                <a asp-action="Index" class="btn btn-outline-secondary">Back to List</a>
+            </div>
+        </form>
+    </div>
+
+    <div class="col-md-7">
+        <label class="form-label">Click on the map or drag the marker to update coordinates:</label>
+        <div id="venue-picker-map" class="venue-map-picker"></div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <script src="~/js/venues-map.js" asp-append-version="true"></script>
+}
