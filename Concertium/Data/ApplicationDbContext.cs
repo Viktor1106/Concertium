@@ -29,9 +29,26 @@ namespace Concertium.Data
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
+            builder.Entity<Performance>(entity =>
+            {
+                entity.HasOne(p => p.OriginalPerformance)
+                    .WithMany(p => p.SuggestedEdits)
+                    .HasForeignKey(p => p.OriginalPerformanceId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(p => p.Venue)
+                    .WithMany(v => v.Performances)
+                    .HasForeignKey(p => p.VenueId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasMany(p => p.Artists)
+                    .WithMany(a => a.Performances)
+                    .UsingEntity(j => j.ToTable("PerformanceArtists"));
+            });
         }
 
         public DbSet<Artist> Artists { get; set; }
         public DbSet<Venue> Venues { get; set; }
+        public DbSet<Performance> Performances { get; set; }
     }
 }

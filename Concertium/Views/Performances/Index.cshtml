@@ -1,0 +1,153 @@
+﻿@using Concertium.Models
+@using Concertium.ViewModels.Performances
+@model IndexPerformanceViewModel
+
+@{
+    ViewData["Title"] = "Performances";
+}
+
+<h1>Performances</h1>
+
+@if (User.Identity?.IsAuthenticated == true)
+{
+    <p>
+        <a asp-action="Create" class="btn btn-primary">Add New Performance</a>
+    </p>
+}
+
+@if (TempData["StatusMessage"] != null)
+{
+    <div class="alert alert-info alert-dismissible fade show" role="alert">
+        @TempData["StatusMessage"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+<form method="get" asp-action="Index" class="row g-2 mb-4">
+    <div class="col-md-4">
+        <input type="text"
+               name="searchQuery"
+               value="@Model.SearchQuery"
+               class="form-control"
+               placeholder="Search by title, artist, venue, or city..." />
+    </div>
+    <div class="col-md-3">
+        <select name="statusFilter" class="form-select">
+            <option value="">All Statuses</option>
+            @foreach (PerformanceStatus status in Enum.GetValues(typeof(PerformanceStatus)))
+            {
+                <option value="@status" selected="@(Model.StatusFilter == status)">@status</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3">
+        <select name="formatFilter" class="form-select">
+            <option value="">All Formats</option>
+            @foreach (PerformanceFormat format in Enum.GetValues(typeof(PerformanceFormat)))
+            {
+                <option value="@format" selected="@(Model.FormatFilter == format)">@format</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-outline-primary flex-grow-1">Filter</button>
+        <a asp-action="Index" class="btn btn-outline-secondary">Reset</a>
+    </div>
+</form>
+
+<table class="table align-middle">
+    <thead>
+        <tr>
+            <th>Title</th>
+            <th>Lineup</th>
+            <th>Date &amp; Time</th>
+            <th>Format</th>
+            <th>Location / Stream</th>
+            <th>Event State</th>
+            @if (Model.IsMod)
+            {
+                <th>Moderation</th>
+            }
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var item in Model.Performances)
+        {
+            <tr>
+                <td>@item.Title</td>
+                <td>
+                    @for (int i = 0; i < item.Artists.Count; i++)
+                    {
+                        var artist = item.Artists[i];
+                        <a asp-controller="Artists" asp-action="Details" asp-route-id="@artist.Id">@artist.Name</a>
+                        @(i < item.Artists.Count - 1 ? ", " : "")
+                    }
+                </td>
+                <td>
+                    <span class="utc-datetime" data-utc="@item.StartTimeUtc.ToString("O")">
+                        @item.StartTimeUtc.ToString("yyyy-MM-dd HH:mm") UTC
+                    </span>
+                </td>
+                <td>
+                    <span class="badge bg-light text-dark border">@item.Format</span>
+                </td>
+                <td>
+                    @if (item.VenueId.HasValue)
+                    {
+                        <div>
+                            <a asp-controller="Venues" asp-action="Details" asp-route-id="@item.VenueId">@item.VenueName</a>
+                            <small class="text-muted">(@item.VenueCity)</small>
+                        </div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(item.StreamUrl))
+                    {
+                        <div>
+                            <a href="@item.StreamUrl" target="_blank" rel="noopener noreferrer">Official Stream</a>
+                        </div>
+                    }
+                </td>
+                <td>
+                    <span class="badge @(item.Status == PerformanceStatus.Live ? "bg-danger" : item.Status == PerformanceStatus.Upcoming ? "bg-info text-dark" : "bg-secondary")">
+                        @item.Status
+                    </span>
+                </td>
+                @if (Model.IsMod)
+                {
+                    <td>
+                        <span class="badge @(item.ModerationStatus == ModerationStatus.Approved ? "bg-success" : item.ModerationStatus == ModerationStatus.Pending ? "bg-warning text-dark" : "bg-danger")">
+                            @item.ModerationStatus
+                        </span>
+                        @if (item.OriginalPerformanceId.HasValue)
+                        {
+                            <small class="text-muted d-block">Edit for: @item.OriginalPerformanceTitle</small>
+                        }
+                    </td>
+                }
+                <td>
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
+                        <a asp-action="Edit" asp-route-id="@item.Id">Edit</a>
+                    }
+                    @if (item.OriginalPerformanceId == null)
+                    {
+                        if (User.Identity?.IsAuthenticated == true)
+                        {
+                            <text> | </text>
+                        }
+                        <a asp-action="Details" asp-route-id="@item.Id">Details</a>
+                        @if (Model.IsMod)
+                        {
+                            <text> | </text>
+                            <a asp-action="Delete" asp-route-id="@item.Id">Delete</a>
+                        }
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@section Scripts {
+    <script src="~/js/performance-countdown.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,106 @@
+﻿@using Concertium.Models
+@model Concertium.ViewModels.Performances.CreatePerformanceViewModel
+
+@{
+    ViewData["Title"] = "Add Performance";
+}
+
+<h1>Add Performance</h1>
+<hr />
+
+<div class="row">
+    <div class="col-md-6">
+        <form asp-action="Create" method="post">
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+            <div class="mb-3">
+                <label asp-for="Title" class="form-label"></label>
+                <input asp-for="Title" class="form-control" />
+                <span asp-validation-for="Title" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Description" class="form-label"></label>
+                <textarea asp-for="Description" class="form-control" rows="3"></textarea>
+                <span asp-validation-for="Description" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="SelectedArtistIds" class="form-label"></label>
+                <select asp-for="SelectedArtistIds"
+                        asp-items="Model.AvailableArtists"
+                        class="form-select"
+                        multiple
+                        size="6">
+                </select>
+                <small class="form-text text-muted">Hold Ctrl (or Cmd on Mac) to select multiple artists.</small>
+                <span asp-validation-for="SelectedArtistIds" class="text-danger d-block"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Format" class="form-label"></label>
+                <select asp-for="Format"
+                        asp-items="Html.GetEnumSelectList<PerformanceFormat>()"
+                        class="form-select">
+                </select>
+                <span asp-validation-for="Format" class="text-danger"></span>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label asp-for="StartTimeUtc" class="form-label"></label>
+                    <input asp-for="StartTimeUtc"
+                           type="datetime-local"
+                           asp-format="{0:yyyy-MM-ddTHH:mm}"
+                           class="form-control" />
+                    <span asp-validation-for="StartTimeUtc" class="text-danger"></span>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <label asp-for="EndTimeUtc" class="form-label"></label>
+                    <input asp-for="EndTimeUtc"
+                           type="datetime-local"
+                           asp-format="{0:yyyy-MM-ddTHH:mm}"
+                           class="form-control" />
+                    <span asp-validation-for="EndTimeUtc" class="text-danger"></span>
+                </div>
+            </div>
+
+            <div id="venue-field-group" class="mb-3">
+                <label asp-for="VenueId" class="form-label"></label>
+                <select asp-for="VenueId" asp-items="Model.AvailableVenues" class="form-select">
+                    <option value="">-- Select a Venue --</option>
+                </select>
+                <span asp-validation-for="VenueId" class="text-danger"></span>
+            </div>
+
+            <div id="stream-field-group" class="mb-3">
+                <label asp-for="StreamUrl" class="form-label"></label>
+                <input asp-for="StreamUrl" class="form-control" placeholder="https://..." />
+                <span asp-validation-for="StreamUrl" class="text-danger"></span>
+            </div>
+
+            @if (Model.IsMod)
+            {
+                <div class="mb-3">
+                    <label asp-for="ModerationStatus" class="form-label"></label>
+                    <select asp-for="ModerationStatus"
+                            asp-items="Html.GetEnumSelectList<ModerationStatus>()"
+                            class="form-select">
+                    </select>
+                    <span asp-validation-for="ModerationStatus" class="text-danger"></span>
+                </div>
+            }
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Create</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Back to List</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/performance-form.js" asp-append-version="true"></script>
+}

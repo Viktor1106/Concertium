@@ -1,4 +1,5 @@
 ﻿using Concertium.Data;
+using Concertium.Helpers;
 using Concertium.Models;
 using Concertium.ViewModels.Venues;
 using Microsoft.AspNetCore.Authorization;
@@ -93,21 +94,52 @@ namespace Concertium.Controllers
         [HttpGet]
         public async Task<IActionResult> GetMapData()
         {
-            var venues = await _context.Venues
+            DateTime utcNow = DateTime.UtcNow;
+
+            var rawVenues = await _context.Venues
                 .AsNoTracking()
                 .Where(v => v.ModerationStatus == ModerationStatus.Approved && v.OriginalVenueId == null)
                 .Select(v => new
                 {
-                    id = v.Id,
-                    name = v.Name,
-                    city = v.City,
-                    address = v.Address,
-                    latitude = v.Latitude,
-                    longitude = v.Longitude
+                    v.Id,
+                    v.Name,
+                    v.City,
+                    v.Address,
+                    v.Latitude,
+                    v.Longitude,
+                    Performances = v.Performances
+                        .Where(p => p.ModerationStatus == ModerationStatus.Approved && p.OriginalPerformanceId == null)
+                        .OrderByDescending(p => p.StartTimeUtc)
+                        .Take(4)
+                        .Select(p => new
+                        {
+                            p.Id,
+                            p.Title,
+                            p.StartTimeUtc,
+                            p.EndTimeUtc
+                        })
+                        .ToList()
                 })
                 .ToListAsync();
 
-            return Json(venues);
+            var result = rawVenues.Select(v => new
+            {
+                id = v.Id,
+                name = v.Name,
+                city = v.City,
+                address = v.Address,
+                latitude = v.Latitude,
+                longitude = v.Longitude,
+                performances = v.Performances.Select(p => new
+                {
+                    id = p.Id,
+                    title = p.Title,
+                    startDate = p.StartTimeUtc.ToString("yyyy-MM-dd"),
+                    status = PerformanceStatusHelper.GetStatus(p.StartTimeUtc, p.EndTimeUtc, utcNow).ToString()
+                })
+            });
+
+            return Json(result);
         }
 
         // GET: /Venues/Create

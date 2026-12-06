@@ -30,3 +30,23 @@
     color: #6c757d;
     margin-bottom: 0.5rem;
 }
+
+.venue-popup-section-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: #495057;
+    margin-top: 0.5rem;
+    margin-bottom: 0.25rem;
+}
+
+.venue-popup-perf-list {
+    list-style: none;
+    padding-left: 0;
+    margin-bottom: 0.5rem;
+    font-size: 0.85rem;
+}
+
+.venue-popup-perf-item {
+    margin-bottom: 0.2rem;
+}

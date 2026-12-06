@@ -1,0 +1,102 @@
+﻿@using Concertium.Models
+@model Concertium.ViewModels.Performances.DetailsPerformanceViewModel
+
+@{
+    ViewData["Title"] = "Performance Details";
+}
+
+<h1>Performance Details</h1>
+
+<div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <h4 class="mb-0">@Model.Title</h4>
+        <span class="badge @(Model.Status == PerformanceStatus.Live ? "bg-danger" : Model.Status == PerformanceStatus.Upcoming ? "bg-info text-dark" : "bg-secondary")">
+            @Model.Status
+        </span>
+        <span class="badge bg-light text-dark border">@Model.Format</span>
+    </div>
+    <hr />
+
+    @if (Model.Status == PerformanceStatus.Upcoming)
+    {
+        <div class="alert alert-primary d-inline-block">
+            <strong>Starts in:</strong>
+            <span id="performance-countdown" data-start-utc="@Model.StartTimeUtc.ToString("O")">Calculating...</span>
+        </div>
+    }
+
+    <dl class="row">
+        <dt class="col-sm-3">@Html.DisplayNameFor(m => m.Artists)</dt>
+        <dd class="col-sm-9">
+            @for (int i = 0; i < Model.Artists.Count; i++)
+            {
+                var artist = Model.Artists[i];
+                <a asp-controller="Artists" asp-action="Details" asp-route-id="@artist.Id">@artist.Name</a>
+                @(i < Model.Artists.Count - 1 ? ", " : "")
+            }
+        </dd>
+
+        <dt class="col-sm-3">Start Time</dt>
+        <dd class="col-sm-9">
+            <span class="utc-datetime" data-utc="@Model.StartTimeUtc.ToString("O")">
+                @Model.StartTimeUtc.ToString("yyyy-MM-dd HH:mm")
+            </span>
+            <small class="text-muted">(@Model.StartTimeUtc.ToString("yyyy-MM-dd HH:mm") UTC)</small>
+        </dd>
+
+        @if (Model.EndTimeUtc.HasValue)
+        {
+            <dt class="col-sm-3">End Time</dt>
+            <dd class="col-sm-9">
+                <span class="utc-datetime" data-utc="@Model.EndTimeUtc.Value.ToString("O")">
+                    @Model.EndTimeUtc.Value.ToString("yyyy-MM-dd HH:mm")
+                </span>
+                <small class="text-muted">(@Model.EndTimeUtc.Value.ToString("yyyy-MM-dd HH:mm") UTC)</small>
+            </dd>
+        }
+
+        @if (Model.VenueId.HasValue)
+        {
+            <dt class="col-sm-3">@Html.DisplayNameFor(m => m.VenueName)</dt>
+            <dd class="col-sm-9">
+                <a asp-controller="Venues" asp-action="Details" asp-route-id="@Model.VenueId">@Model.VenueName</a>
+                <span class="text-muted">— @Model.VenueCity, @Model.VenueAddress</span>
+            </dd>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Model.StreamUrl))
+        {
+            <dt class="col-sm-3">@Html.DisplayNameFor(m => m.StreamUrl)</dt>
+            <dd class="col-sm-9">
+                <a href="@Model.StreamUrl" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary">
+                    Open Stream Link
+                </a>
+            </dd>
+        }
+
+        <dt class="col-sm-3">@Html.DisplayNameFor(m => m.Description)</dt>
+        <dd class="col-sm-9">
+            @(string.IsNullOrWhiteSpace(Model.Description) ? "No description provided." : Model.Description)
+        </dd>
+
+        @if (Model.IsMod)
+        {
+            <dt class="col-sm-3">@Html.DisplayNameFor(m => m.ModerationStatus)</dt>
+            <dd class="col-sm-9">@Html.DisplayFor(m => m.ModerationStatus)</dd>
+        }
+    </dl>
+</div>
+
+<div class="d-flex gap-2 mt-3">
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-primary">
+            @(Model.CanEditDirectly ? "Edit" : "Suggest Edit")
+        </a>
+    }
+    <a asp-action="Index" class="btn btn-outline-secondary">Back to List</a>
+</div>
+
+@section Scripts {
+    <script src="~/js/performance-countdown.js" asp-append-version="true"></script>
+}

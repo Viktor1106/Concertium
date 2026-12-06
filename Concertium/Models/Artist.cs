@@ -13,6 +13,7 @@ namespace Concertium.Models
         // Null for original/new artists; set to the target Artist.Id when a listener proposes an edit
         public int? OriginalArtistId { get; set; }
         public Artist? OriginalArtist { get; set; }
+        public ICollection<Performance> Performances { get; set; } = new List<Performance>();
     }
 
     public enum ModerationStatus

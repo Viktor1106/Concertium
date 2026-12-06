@@ -33,5 +33,6 @@ namespace Concertium.Models
         public Venue? OriginalVenue { get; set; }
 
         public ICollection<Venue> SuggestedEdits { get; set; } = new List<Venue>();
+        public ICollection<Performance> Performances { get; set; } = new List<Performance>();
     }
 }

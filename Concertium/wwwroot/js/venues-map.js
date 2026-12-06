@@ -159,12 +159,37 @@ async function initVenuesOverviewMap() {
             metaEl.className = 'venue-popup-meta';
             metaEl.textContent = `${venue.city}, ${venue.address}`;
 
+            popupContent.append(titleEl, metaEl);
+
+            if (Array.isArray(venue.performances) && venue.performances.length > 0) {
+                const sectionLabel = document.createElement('div');
+                sectionLabel.className = 'venue-popup-section-label';
+                sectionLabel.textContent = 'Performances';
+
+                const listEl = document.createElement('ul');
+                listEl.className = 'venue-popup-perf-list';
+
+                venue.performances.forEach((perf) => {
+                    const itemEl = document.createElement('li');
+                    itemEl.className = 'venue-popup-perf-item';
+
+                    const perfLink = document.createElement('a');
+                    perfLink.href = `/Performances/Details/${perf.id}`;
+                    perfLink.textContent = `${perf.title} (${perf.startDate} · ${perf.status})`;
+
+                    itemEl.appendChild(perfLink);
+                    listEl.appendChild(itemEl);
+                });
+
+                popupContent.append(sectionLabel, listEl);
+            }
+
             const linkEl = document.createElement('a');
             linkEl.href = `${detailsBaseUrl}/${venue.id}`;
             linkEl.className = 'btn btn-sm btn-primary';
             linkEl.textContent = 'View Venue';
 
-            popupContent.append(titleEl, metaEl, linkEl);
+            popupContent.appendChild(linkEl);
 
             new maplibregl.Marker()
                 .setLngLat(coords)
