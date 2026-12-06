@@ -1,6 +1,8 @@
 using Concertium.Data;
+using Concertium.Helpers;
 using Concertium.Models;
 using Concertium.ViewModels.Artists;
+using Concertium.ViewModels.Performances;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -75,6 +77,51 @@ public class ArtistsController : Controller
             return NotFound();
         }
 
+        DateTime utcNow = DateTime.UtcNow;
+
+        var rawPerformances = await _context.Performances
+            .AsNoTracking()
+            .Where(p =>
+                p.ModerationStatus == ModerationStatus.Approved &&
+                p.OriginalPerformanceId == null &&
+                p.Artists.Any(a => a.Id == artist.Id))
+            .Select(p => new
+            {
+                p.Id,
+                p.Title,
+                p.Format,
+                p.StartTimeUtc,
+                p.EndTimeUtc,
+                p.VenueId,
+                VenueName = p.Venue != null ? p.Venue.Name : null,
+                VenueCity = p.Venue != null ? p.Venue.City : null,
+                p.StreamUrl,
+                Artists = p.Artists
+                    .OrderBy(a => a.Name)
+                    .Select(a => new ArtistLinkViewModel { Id = a.Id, Name = a.Name })
+                    .ToList()
+            })
+            .ToListAsync();
+
+        var performances = rawPerformances
+            .Select(p => new RelatedPerformanceViewModel
+            {
+                Id = p.Id,
+                Title = p.Title,
+                Format = p.Format,
+                StartTimeUtc = p.StartTimeUtc,
+                EndTimeUtc = p.EndTimeUtc,
+                Status = PerformanceStatusHelper.GetStatus(p.StartTimeUtc, p.EndTimeUtc, utcNow),
+                VenueId = p.VenueId,
+                VenueName = p.VenueName,
+                VenueCity = p.VenueCity,
+                StreamUrl = p.StreamUrl,
+                Artists = p.Artists
+            })
+            .OrderBy(p => p.Status == PerformanceStatus.Completed)
+            .ThenBy(p => p.Status == PerformanceStatus.Completed ? -p.StartTimeUtc.Ticks : p.StartTimeUtc.Ticks)
+            .ToList();
+
         var vm = new DetailsArtistViewModel
         {
             Id = artist.Id,
@@ -85,7 +132,8 @@ public class ArtistsController : Controller
             ModerationStatus = canModerate ? artist.ModerationStatus : null,
             LinkedUserName = canModerate && artist.UserProfile != null
                 ? $"{artist.UserProfile.UserName} ({artist.UserProfile.Email})"
-                : null
+                : null,
+            Performances = performances
         };
 
         return View(vm);

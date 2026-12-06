@@ -45,10 +45,24 @@ namespace Concertium.Data
                     .WithMany(a => a.Performances)
                     .UsingEntity(j => j.ToTable("PerformanceArtists"));
             });
+
+            builder.Entity<PerformanceRecording>(entity =>
+            {
+                entity.HasOne(r => r.Performance)
+                    .WithMany(p => p.Recordings)
+                    .HasForeignKey(r => r.PerformanceId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(r => r.UploadedByUser)
+                    .WithMany()
+                    .HasForeignKey(r => r.UploadedByUserId)
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
         }
 
         public DbSet<Artist> Artists { get; set; }
         public DbSet<Venue> Venues { get; set; }
         public DbSet<Performance> Performances { get; set; }
+        public DbSet<PerformanceRecording> PerformanceRecordings { get; set; }
     }
 }

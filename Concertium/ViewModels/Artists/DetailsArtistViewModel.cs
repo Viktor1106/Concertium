@@ -1,4 +1,5 @@
 ﻿using Concertium.Models;
+using Concertium.ViewModels.Performances;
 using System.ComponentModel.DataAnnotations;
 
 namespace Concertium.ViewModels.Artists
@@ -21,6 +22,7 @@ namespace Concertium.ViewModels.Artists
         public ModerationStatus? ModerationStatus { get; set; }
 
         public bool IsMod { get; set; }
+        public List<RelatedPerformanceViewModel> Performances { get; set; } = new();
     }
 }
 

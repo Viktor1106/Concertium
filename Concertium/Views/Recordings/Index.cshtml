@@ -1,0 +1,110 @@
+﻿@using Concertium.Models
+@model Concertium.ViewModels.Recordings.ModerationRecordingsViewModel
+
+@{
+    ViewData["Title"] = "Recordings Moderation Queue";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/recordings.css" asp-append-version="true" />
+}
+
+<h1>Recordings Moderation Queue</h1>
+
+@if (TempData["StatusMessage"] != null)
+{
+    <div class="alert alert-info alert-dismissible fade show" role="alert">
+        @TempData["StatusMessage"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+<form method="get" asp-action="Index" class="row g-2 mb-4">
+    <div class="col-md-3">
+        <select name="statusFilter" class="form-select">
+            <option value="">All Statuses</option>
+            @foreach (ModerationStatus status in Enum.GetValues(typeof(ModerationStatus)))
+            {
+                <option value="@status" selected="@(Model.StatusFilter == status)">@status</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-outline-primary">Filter</button>
+        <a asp-action="Index" class="btn btn-outline-secondary">Reset</a>
+    </div>
+</form>
+
+<table class="table align-middle">
+    <thead>
+        <tr>
+            <th>Preview</th>
+            <th>Recording &amp; Performance</th>
+            <th>Uploader</th>
+            <th>Status</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var item in Model.Recordings)
+        {
+            <tr>
+                <td>
+                    @if (item.MediaType == RecordingMediaType.Video)
+                    {
+                        <video controls preload="metadata" class="recording-queue-preview">
+                            <source src="@item.FilePath" type="@item.ContentType" />
+                        </video>
+                    }
+                    else
+                    {
+                        <audio controls preload="metadata" class="recording-queue-preview">
+                            <source src="@item.FilePath" type="@item.ContentType" />
+                        </audio>
+                    }
+                </td>
+                <td>
+                    <div class="fw-semibold">@item.Title</div>
+                    <div class="small">
+                        Performance:
+                        <a asp-controller="Performances" asp-action="Details" asp-route-id="@item.PerformanceId">
+                            @item.PerformanceTitle
+                        </a>
+                    </div>
+                    <div class="text-muted small">@item.OriginalFileName (@item.FileSizeFormatted)</div>
+                    @if (!string.IsNullOrWhiteSpace(item.Description))
+                    {
+                        <div class="small mt-1">@item.Description</div>
+                    }
+                </td>
+                <td>
+                    <div>@item.UploadedByUserName</div>
+                    <small class="text-muted">@item.UploadedAtUtc.ToString("yyyy-MM-dd HH:mm") UTC</small>
+                </td>
+                <td>
+                    <span class="badge @(item.ModerationStatus == ModerationStatus.Approved ? "bg-success" : item.ModerationStatus == ModerationStatus.Pending ? "bg-warning text-dark" : "bg-danger")">
+                        @item.ModerationStatus
+                    </span>
+                </td>
+                <td>
+                    <div class="d-flex gap-2">
+                        @if (item.ModerationStatus != ModerationStatus.Approved)
+                        {
+                            <form asp-action="Approve" asp-route-id="@item.Id" method="post">
+                                <input type="hidden" name="returnUrl" value="@Url.Action("Index", "Recordings", new { statusFilter = Model.StatusFilter })" />
+                                <button type="submit" class="btn btn-sm btn-success">Approve</button>
+                            </form>
+                        }
+                        <form asp-action="Delete" asp-route-id="@item.Id" method="post"
+                              onsubmit="return confirm('Delete this recording and its media file permanently?');">
+                            <input type="hidden" name="returnUrl" value="@Url.Action("Index", "Recordings", new { statusFilter = Model.StatusFilter })" />
+                            <button type="submit" class="btn btn-sm btn-danger">
+                                @(item.ModerationStatus == ModerationStatus.Pending ? "Reject" : "Delete")
+                            </button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

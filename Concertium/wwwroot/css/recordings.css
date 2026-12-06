@@ -1,0 +1,16 @@
+﻿.recording-media-player {
+    width: 100%;
+    max-height: 420px;
+    background-color: #000;
+    border-radius: 0.375rem;
+}
+
+.recording-audio-player {
+    width: 100%;
+}
+
+.recording-queue-preview {
+    width: 260px;
+    max-height: 150px;
+    border-radius: 0.25rem;
+}

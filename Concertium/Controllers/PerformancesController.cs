@@ -113,6 +113,8 @@ namespace Concertium.Controllers
                 .Include(p => p.Venue)
                 .Include(p => p.Artists)
                     .ThenInclude(a => a.UserProfile)
+                .Include(p => p.Recordings)
+                    .ThenInclude(r => r.UploadedByUser)
                 .FirstOrDefaultAsync(p => p.Id == id);
 
             if (performance == null || performance.OriginalPerformanceId != null)
@@ -127,6 +129,24 @@ namespace Concertium.Controllers
                 return NotFound();
             }
 
+            // Inside PerformancesController.Details when building DetailsPerformanceViewModel:
+            var currentUserId = _userManager.GetUserId(User);
+            bool isOwner = IsPerformanceOwner(performance);
+            var status = PerformanceStatusHelper.GetStatus(performance.StartTimeUtc, performance.EndTimeUtc);
+
+            var visibleRecordings = performance.Recordings
+                .Where(r =>
+                    r.ModerationStatus == ModerationStatus.Approved ||
+                    canModerate ||
+                    isOwner ||
+                    (currentUserId != null && r.UploadedByUserId == currentUserId))
+                .OrderByDescending(r => r.UploadedAtUtc)
+                .Select(r => RecordingsController.MapToItemViewModel(
+                    r,
+                    canModerate: canModerate,
+                    canDelete: canModerate || isOwner || (currentUserId != null && r.UploadedByUserId == currentUserId)))
+                .ToList();
+
             var vm = new DetailsPerformanceViewModel
             {
                 Id = performance.Id,
@@ -135,7 +155,7 @@ namespace Concertium.Controllers
                 Format = performance.Format,
                 StartTimeUtc = performance.StartTimeUtc,
                 EndTimeUtc = performance.EndTimeUtc,
-                Status = PerformanceStatusHelper.GetStatus(performance.StartTimeUtc, performance.EndTimeUtc),
+                Status = status,
                 VenueId = performance.VenueId,
                 VenueName = performance.Venue?.Name,
                 VenueCity = performance.Venue?.City,
@@ -147,7 +167,11 @@ namespace Concertium.Controllers
                     .ToList(),
                 ModerationStatus = canModerate ? performance.ModerationStatus : null,
                 IsMod = canModerate,
-                CanEditDirectly = canModerate || IsPerformanceOwner(performance)
+                CanEditDirectly = canModerate || isOwner,
+                CanUploadRecording = User.Identity?.IsAuthenticated == true &&
+                    performance.ModerationStatus == ModerationStatus.Approved &&
+                    (canModerate || status != PerformanceStatus.Upcoming),
+                Recordings = visibleRecordings
             };
 
             return View(vm);

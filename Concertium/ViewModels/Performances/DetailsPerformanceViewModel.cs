@@ -1,5 +1,6 @@
-﻿using System.ComponentModel.DataAnnotations;
-using Concertium.Models;
+﻿using Concertium.Models;
+using Concertium.ViewModels.Recordings;
+using System.ComponentModel.DataAnnotations;
 
 namespace Concertium.ViewModels.Performances
 {
@@ -43,5 +44,7 @@ namespace Concertium.ViewModels.Performances
 
         public bool IsMod { get; set; }
         public bool CanEditDirectly { get; set; }
+        public bool CanUploadRecording { get; set; }
+        public List<RecordingItemViewModel> Recordings { get; set; } = new();
     }
 }

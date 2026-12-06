@@ -193,6 +193,65 @@ namespace Concertium.Data.Migrations
                     b.ToTable("Performances");
                 });
 
+            modelBuilder.Entity("Concertium.Models.PerformanceRecording", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1500)
+                        .HasColumnType("nvarchar(1500)");
+
+                    b.Property<string>("FilePath")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<long>("FileSizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("MediaType")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ModerationStatus")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<int>("PerformanceId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("UploadedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UploadedByUserId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PerformanceId");
+
+                    b.HasIndex("UploadedByUserId");
+
+                    b.ToTable("PerformanceRecordings");
+                });
+
             modelBuilder.Entity("Concertium.Models.Venue", b =>
                 {
                     b.Property<int>("Id")
@@ -423,6 +482,24 @@ namespace Concertium.Data.Migrations
                     b.Navigation("Venue");
                 });
 
+            modelBuilder.Entity("Concertium.Models.PerformanceRecording", b =>
+                {
+                    b.HasOne("Concertium.Models.Performance", "Performance")
+                        .WithMany("Recordings")
+                        .HasForeignKey("PerformanceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Concertium.Data.ApplicationUser", "UploadedByUser")
+                        .WithMany()
+                        .HasForeignKey("UploadedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Performance");
+
+                    b.Navigation("UploadedByUser");
+                });
+
             modelBuilder.Entity("Concertium.Models.Venue", b =>
                 {
                     b.HasOne("Concertium.Models.Venue", "OriginalVenue")
@@ -486,6 +563,8 @@ namespace Concertium.Data.Migrations
 
             modelBuilder.Entity("Concertium.Models.Performance", b =>
                 {
+                    b.Navigation("Recordings");
+
                     b.Navigation("SuggestedEdits");
                 });
 

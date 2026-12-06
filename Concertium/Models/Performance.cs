@@ -36,5 +36,6 @@ namespace Concertium.Models
         public ICollection<Performance> SuggestedEdits { get; set; } = new List<Performance>();
 
         public ICollection<Artist> Artists { get; set; } = new List<Artist>();
+        public ICollection<PerformanceRecording> Recordings { get; set; } = new List<PerformanceRecording>();
     }
 }
