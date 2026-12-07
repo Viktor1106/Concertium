@@ -1,0 +1,57 @@
+﻿@using Concertium.Models
+@model Concertium.ViewModels.Reports.CreateReportViewModel
+
+@{
+    ViewData["Title"] = "Report an Issue";
+}
+
+<h1>Report an Issue</h1>
+<p class="text-muted">
+    Reporting <strong>@Model.TargetType</strong>: <strong>@Model.TargetTitle</strong>
+</p>
+<hr />
+
+<div class="row">
+    <div class="col-md-6">
+        <form asp-action="Create" method="post">
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+            <input type="hidden" asp-for="TargetType" />
+            <input type="hidden" asp-for="TargetId" />
+            <input type="hidden" asp-for="ReturnUrl" />
+
+            <div class="mb-3">
+                <label asp-for="Reason" class="form-label"></label>
+                <select asp-for="Reason"
+                        asp-items="Html.GetEnumSelectList<ReportReason>()"
+                        class="form-select">
+                </select>
+                <span asp-validation-for="Reason" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Description" class="form-label"></label>
+                <textarea asp-for="Description"
+                          class="form-control"
+                          rows="4"
+                          placeholder="Explain what is incorrect, broken, or violates guidelines..."></textarea>
+                <span asp-validation-for="Description" class="text-danger"></span>
+            </div>
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-danger">Submit Report</button>
+                @if (!string.IsNullOrEmpty(Model.ReturnUrl))
+                {
+                    <a href="@Model.ReturnUrl" class="btn btn-outline-secondary">Cancel</a>
+                }
+                else
+                {
+                    <a asp-controller="Performances" asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
+                }
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

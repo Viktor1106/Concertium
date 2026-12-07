@@ -47,6 +47,24 @@
                     @(Model.IsMod ? "Edit" : "Suggest Edit")
                 </a>
             }
+            <div class="d-flex gap-2 mt-3">
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-primary">
+                        @(Model.IsMod ? "Edit" : "Suggest Edit")
+                    </a>
+                    <a asp-controller="Reports"
+                       asp-action="Create"
+                       asp-route-targetType="@ReportTargetType.Venue"
+                       asp-route-targetId="@Model.Id"
+                       asp-route-returnUrl="@Url.Action("Details", "Venues", new { id = Model.Id })"
+                       class="btn btn-outline-danger">
+                        Report Issue
+                    </a>
+                }
+                <a asp-action="Map" class="btn btn-outline-primary">View on Map</a>
+                <a asp-action="Index" class="btn btn-outline-secondary">Back to List</a>
+            </div>
             <a asp-action="Map" class="btn btn-outline-primary">View on Map</a>
             <a asp-action="Index" class="btn btn-outline-secondary">Back to List</a>
         </div>

@@ -99,6 +99,17 @@
         </a>
     }
     <a asp-action="Index" class="btn btn-outline-secondary">Back to List</a>
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <a asp-controller="Reports"
+           asp-action="Create"
+           asp-route-targetType="@ReportTargetType.Performance"
+           asp-route-targetId="@Model.Id"
+           asp-route-returnUrl="@Url.Action("Details", "Performances", new { id = Model.Id })"
+           class="btn btn-outline-danger">
+            Report Issue
+        </a>
+    }
 </div>
 
 <hr class="my-4" />
@@ -190,6 +201,18 @@ else
                                       onsubmit="return confirm('Delete this recording permanently?');">
                                     <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
                                 </form>
+                            }
+
+                            @if (User.Identity?.IsAuthenticated == true)
+                            {
+                                <a asp-controller="Reports"
+                                   asp-action="Create"
+                                   asp-route-targetType="@ReportTargetType.Recording"
+                                   asp-route-targetId="@rec.Id"
+                                   asp-route-returnUrl="@Url.Action("Details", "Performances", new { id = Model.Id })"
+                                   class="btn btn-sm btn-outline-danger">
+                                    Report
+                                </a>
                             }
                         </div>
                     </div>

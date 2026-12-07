@@ -58,11 +58,45 @@ namespace Concertium.Data
                     .HasForeignKey(r => r.UploadedByUserId)
                     .OnDelete(DeleteBehavior.SetNull);
             });
+
+            builder.Entity<Report>(entity =>
+            {
+                entity.HasOne(r => r.Performance)
+                    .WithMany()
+                    .HasForeignKey(r => r.PerformanceId)
+                    .OnDelete(DeleteBehavior.NoAction);
+
+                entity.HasOne(r => r.Artist)
+                    .WithMany()
+                    .HasForeignKey(r => r.ArtistId)
+                    .OnDelete(DeleteBehavior.NoAction);
+
+                entity.HasOne(r => r.Venue)
+                    .WithMany()
+                    .HasForeignKey(r => r.VenueId)
+                    .OnDelete(DeleteBehavior.NoAction);
+
+                entity.HasOne(r => r.Recording)
+                    .WithMany()
+                    .HasForeignKey(r => r.RecordingId)
+                    .OnDelete(DeleteBehavior.NoAction);
+
+                entity.HasOne(r => r.ReporterUser)
+                    .WithMany()
+                    .HasForeignKey(r => r.ReporterUserId)
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                entity.HasOne(r => r.ResolvedByUser)
+                    .WithMany()
+                    .HasForeignKey(r => r.ResolvedByUserId)
+                    .OnDelete(DeleteBehavior.NoAction);
+            });
         }
 
         public DbSet<Artist> Artists { get; set; }
         public DbSet<Venue> Venues { get; set; }
         public DbSet<Performance> Performances { get; set; }
         public DbSet<PerformanceRecording> PerformanceRecordings { get; set; }
+        public DbSet<Report> Reports { get; set; }
     }
 }

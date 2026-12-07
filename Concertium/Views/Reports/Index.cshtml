@@ -1,0 +1,137 @@
+﻿@using Concertium.Models
+@model Concertium.ViewModels.Reports.IndexReportsViewModel
+
+@{
+    ViewData["Title"] = "User Reports Queue";
+}
+
+<h1>User Reports Queue</h1>
+
+@if (TempData["StatusMessage"] != null)
+{
+    <div class="alert alert-info alert-dismissible fade show" role="alert">
+        @TempData["StatusMessage"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+<form method="get" asp-action="Index" class="row g-2 mb-4">
+    <div class="col-md-3">
+        <select name="statusFilter" class="form-select">
+            <option value="">All Statuses</option>
+            @foreach (ReportStatus status in Enum.GetValues(typeof(ReportStatus)))
+            {
+                <option value="@status" selected="@(Model.StatusFilter == status)">@status</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3">
+        <select name="targetTypeFilter" class="form-select">
+            <option value="">All Target Types</option>
+            @foreach (ReportTargetType type in Enum.GetValues(typeof(ReportTargetType)))
+            {
+                <option value="@type" selected="@(Model.TargetTypeFilter == type)">@type</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-outline-primary">Filter</button>
+        <a asp-action="Index" class="btn btn-outline-secondary">Reset</a>
+    </div>
+</form>
+
+<table class="table align-middle">
+    <thead>
+        <tr>
+            <th>Target</th>
+            <th>Reason &amp; Description</th>
+            <th>Reporter</th>
+            <th>Status</th>
+            <th>Moderation Action</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var item in Model.Reports)
+        {
+            <tr>
+                <td>
+                    <span class="badge bg-light text-dark border mb-1">@item.TargetType</span>
+                    <div>
+                        @if (item.TargetStillExists && item.TargetController != null)
+                        {
+                            <a asp-controller="@item.TargetController"
+                               asp-action="@item.TargetAction"
+                               asp-route-id="@item.TargetRouteId"
+                               class="fw-semibold">
+                                @item.TargetTitle
+                            </a>
+                        }
+                        else
+                        {
+                            <span class="text-muted">@item.TargetTitle (Deleted)</span>
+                        }
+                    </div>
+                </td>
+                <td>
+                    <div class="fw-semibold">@Html.DisplayFor(_ => item.Reason)</div>
+                    <div class="small">@item.Description</div>
+                    @if (!string.IsNullOrWhiteSpace(item.ModeratorNote))
+                    {
+                        <div class="small text-muted mt-1">
+                            <strong>Moderator note:</strong> @item.ModeratorNote
+                        </div>
+                    }
+                </td>
+                <td>
+                    <div>@item.ReporterUserName</div>
+                    <small class="text-muted">@item.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm") UTC</small>
+                </td>
+                <td>
+                    <span class="badge @(item.Status == ReportStatus.Open ? "bg-warning text-dark" : item.Status == ReportStatus.Resolved ? "bg-success" : "bg-secondary")">
+                        @item.Status
+                    </span>
+                    @if (item.ResolvedAtUtc.HasValue)
+                    {
+                        <small class="text-muted d-block">
+                            by @(item.ResolvedByUserName ?? "Moderator")
+                        </small>
+                    }
+                </td>
+                <td>
+                    <form asp-action="UpdateStatus" method="post" class="d-flex flex-column gap-1">
+                        <input type="hidden" name="id" value="@item.Id" />
+                        <input type="hidden" name="statusFilter" value="@Model.StatusFilter" />
+                        <input type="hidden" name="targetTypeFilter" value="@Model.TargetTypeFilter" />
+
+                        <input type="text"
+                               name="moderatorNote"
+                               value="@item.ModeratorNote"
+                               class="form-control form-control-sm"
+                               placeholder="Optional moderator note..." />
+
+                        <div class="d-flex gap-1">
+                            @if (item.Status != ReportStatus.Resolved)
+                            {
+                                <button type="submit" name="newStatus" value="@ReportStatus.Resolved" class="btn btn-sm btn-success">
+                                    Resolve
+                                </button>
+                            }
+                            @if (item.Status != ReportStatus.Dismissed)
+                            {
+                                <button type="submit" name="newStatus" value="@ReportStatus.Dismissed" class="btn btn-sm btn-outline-secondary">
+                                    Dismiss
+                                </button>
+                            }
+                            @if (item.Status != ReportStatus.Open)
+                            {
+                                <button type="submit" name="newStatus" value="@ReportStatus.Open" class="btn btn-sm btn-outline-warning">
+                                    Reopen
+                                </button>
+                            }
+                        </div>
+                    </form>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
