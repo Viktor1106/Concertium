@@ -76,8 +76,11 @@
 
             <div id="stream-field-group" class="mb-3">
                 <label asp-for="StreamUrl" class="form-label"></label>
-                <input asp-for="StreamUrl" class="form-control" placeholder="https://..." />
-                <span asp-validation-for="StreamUrl" class="text-danger"></span>
+                <input asp-for="StreamUrl" class="form-control" placeholder="https://www.youtube.com/watch?v=..." />
+                <small class="form-text text-muted">
+                    Required for upcoming or live streams; optional for past/completed performances.
+                </small>
+                <span asp-validation-for="StreamUrl" class="text-danger d-block"></span>
             </div>
 
             @if (Model.IsMod)

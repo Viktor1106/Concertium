@@ -1,4 +1,5 @@
 ﻿@using Concertium.Models
+@using Concertium.Controllers
 @model Concertium.ViewModels.Recordings.UploadRecordingViewModel
 
 @{
@@ -26,6 +27,8 @@
                 <input asp-for="MediaFile"
                        type="file"
                        accept="video/mp4,video/webm,video/quicktime,audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/flac"
+                       data-max-bytes="@RecordingsController.MaxFileSizeBytes"
+                       data-max-mb="@RecordingsController.MaxFileSizeMb"
                        class="form-control" />
                 <span asp-validation-for="MediaFile" class="text-danger"></span>
             </div>
@@ -65,4 +68,5 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/recording-upload.js" asp-append-version="true"></script>
 }

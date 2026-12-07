@@ -18,7 +18,7 @@ namespace Concertium.ViewModels.Recordings
         public string? Description { get; set; }
 
         [Required(ErrorMessage = "Please select a video or audio file.")]
-        [Display(Name = "Media File (MP4, WebM, MOV, MP3, WAV, OGG, M4A, FLAC — max 200 MB)")]
+        [Display(Name = "Media File (MP4, WebM, MOV, MP3, WAV, OGG, M4A, FLAC — max 500 MB)")]
         public IFormFile? MediaFile { get; set; }
 
         [Display(Name = "Moderation Status")]

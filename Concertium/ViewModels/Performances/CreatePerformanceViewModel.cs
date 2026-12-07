@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using Concertium.Helpers;
 using Concertium.Models;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
@@ -61,18 +62,29 @@ namespace Concertium.ViewModels.Performances
                     new[] { nameof(VenueId) });
             }
 
-            if ((Format == PerformanceFormat.Online || Format == PerformanceFormat.Hybrid) && string.IsNullOrWhiteSpace(StreamUrl))
-            {
-                yield return new ValidationResult(
-                    "A stream URL is required for online and hybrid performances.",
-                    new[] { nameof(StreamUrl) });
-            }
-
             if (EndTimeUtc.HasValue && EndTimeUtc.Value <= StartTimeUtc)
             {
                 yield return new ValidationResult(
                     "End time must be later than start time.",
                     new[] { nameof(EndTimeUtc) });
+            }
+
+            var status = PerformanceStatusHelper.GetStatus(StartTimeUtc, EndTimeUtc);
+            bool requiresStreamUrl =
+                (Format == PerformanceFormat.Online || Format == PerformanceFormat.Hybrid) &&
+                status != PerformanceStatus.Completed;
+
+            if (requiresStreamUrl && string.IsNullOrWhiteSpace(StreamUrl))
+            {
+                yield return new ValidationResult(
+                    "A stream URL is required for upcoming and live online/hybrid performances.",
+                    new[] { nameof(StreamUrl) });
+            }
+            else if (!string.IsNullOrWhiteSpace(StreamUrl) && !YouTubeUrlHelper.TryExtractVideoId(StreamUrl, out _))
+            {
+                yield return new ValidationResult(
+                    "Please enter a valid YouTube link (e.g., https://www.youtube.com/watch?v=... or https://youtu.be/...).",
+                    new[] { nameof(StreamUrl) });
             }
         }
     }

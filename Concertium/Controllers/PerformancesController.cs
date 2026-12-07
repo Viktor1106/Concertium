@@ -1,7 +1,9 @@
 ﻿using Concertium.Data;
 using Concertium.Helpers;
 using Concertium.Models;
+using Concertium.Services;
 using Concertium.ViewModels.Performances;
+using Concertium.ViewModels.Recordings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -14,11 +16,16 @@ namespace Concertium.Controllers
     {
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
+        private readonly IYouTubeBroadcastService _youTubeService;
 
-        public PerformancesController(ApplicationDbContext context, UserManager<ApplicationUser> userManager)
+        public PerformancesController(
+            ApplicationDbContext context,
+            UserManager<ApplicationUser> userManager,
+            IYouTubeBroadcastService youTubeService)
         {
             _context = context;
             _userManager = userManager;
+            _youTubeService = youTubeService;
         }
 
         private bool CanModerate() => User.IsInRole("Admin") || User.IsInRole("Moderator");
@@ -108,8 +115,8 @@ namespace Concertium.Controllers
                 return NotFound();
             }
 
+            // Tracked query so SyncPerformanceWithYouTubeAsync can persist updated broadcast timestamps
             var performance = await _context.Performances
-                .AsNoTracking()
                 .Include(p => p.Venue)
                 .Include(p => p.Artists)
                     .ThenInclude(a => a.UserProfile)
@@ -129,7 +136,8 @@ namespace Concertium.Controllers
                 return NotFound();
             }
 
-            // Inside PerformancesController.Details when building DetailsPerformanceViewModel:
+            await SyncPerformanceWithYouTubeAsync(performance);
+
             var currentUserId = _userManager.GetUserId(User);
             bool isOwner = IsPerformanceOwner(performance);
             var status = PerformanceStatusHelper.GetStatus(performance.StartTimeUtc, performance.EndTimeUtc);
@@ -209,12 +217,21 @@ namespace Concertium.Controllers
 
             await ValidateVenueAsync(venueId, nameof(CreatePerformanceViewModel.VenueId), canModerate);
 
+            var ytInfo = await ValidateYouTubeStreamAsync(streamUrl, nameof(CreatePerformanceViewModel.StreamUrl));
+
             if (!ModelState.IsValid)
             {
                 model.IsMod = canModerate;
                 await PopulateDropdownsAsync(model, canModerate);
                 return View(model);
             }
+
+            DateTime startTimeUtc = DateTime.SpecifyKind(model.StartTimeUtc, DateTimeKind.Utc);
+            DateTime? endTimeUtc = model.EndTimeUtc.HasValue
+                ? DateTime.SpecifyKind(model.EndTimeUtc.Value, DateTimeKind.Utc)
+                : null;
+
+            ApplyYouTubeTimingSync(ytInfo, ref startTimeUtc, ref endTimeUtc);
 
             ModerationStatus status = DetermineCreateStatus(canModerate, model.ModerationStatus, selectedArtists);
 
@@ -223,10 +240,8 @@ namespace Concertium.Controllers
                 Title = model.Title,
                 Description = model.Description,
                 Format = model.Format,
-                StartTimeUtc = DateTime.SpecifyKind(model.StartTimeUtc, DateTimeKind.Utc),
-                EndTimeUtc = model.EndTimeUtc.HasValue
-                    ? DateTime.SpecifyKind(model.EndTimeUtc.Value, DateTimeKind.Utc)
-                    : null,
+                StartTimeUtc = startTimeUtc,
+                EndTimeUtc = endTimeUtc,
                 VenueId = venueId,
                 StreamUrl = streamUrl,
                 ModerationStatus = status,
@@ -336,6 +351,17 @@ namespace Concertium.Controllers
 
             await ValidateVenueAsync(venueId, nameof(EditPerformanceViewModel.VenueId), canModerate);
 
+            var ytInfo = await ValidateYouTubeStreamAsync(streamUrl, nameof(EditPerformanceViewModel.StreamUrl));
+
+            DateTime startTimeUtc = DateTime.SpecifyKind(model.StartTimeUtc, DateTimeKind.Utc);
+            DateTime? endTimeUtc = model.EndTimeUtc.HasValue
+                ? DateTime.SpecifyKind(model.EndTimeUtc.Value, DateTimeKind.Utc)
+                : null;
+
+            ApplyYouTubeTimingSync(ytInfo, ref startTimeUtc, ref endTimeUtc);
+            model.StartTimeUtc = startTimeUtc;
+            model.EndTimeUtc = endTimeUtc;
+
             if (performance.OriginalPerformanceId != null)
             {
                 return await SaveEditSuggestionAsync(performance, model, selectedArtists);
@@ -398,6 +424,17 @@ namespace Concertium.Controllers
                 canModerate: true);
 
             await ValidateVenueAsync(venueId, nameof(EditPerformanceViewModel.VenueId), canModerate: true);
+
+            var ytInfo = await ValidateYouTubeStreamAsync(streamUrl, nameof(EditPerformanceViewModel.StreamUrl));
+
+            DateTime startTimeUtc = DateTime.SpecifyKind(model.StartTimeUtc, DateTimeKind.Utc);
+            DateTime? endTimeUtc = model.EndTimeUtc.HasValue
+                ? DateTime.SpecifyKind(model.EndTimeUtc.Value, DateTimeKind.Utc)
+                : null;
+
+            ApplyYouTubeTimingSync(ytInfo, ref startTimeUtc, ref endTimeUtc);
+            model.StartTimeUtc = startTimeUtc;
+            model.EndTimeUtc = endTimeUtc;
 
             if (!ModelState.IsValid)
             {
@@ -474,6 +511,7 @@ namespace Concertium.Controllers
         {
             var performance = await _context.Performances
                 .Include(p => p.Artists)
+                .Include(p => p.Recordings)
                 .FirstOrDefaultAsync(p => p.Id == id);
 
             if (performance == null || performance.OriginalPerformanceId != null)
@@ -481,9 +519,25 @@ namespace Concertium.Controllers
                 return NotFound();
             }
 
+            var filePathsToDelete = performance.Recordings
+                .Select(r => r.FilePath)
+                .Where(path => !string.IsNullOrWhiteSpace(path))
+                .ToList();
+
             performance.Artists.Clear();
             _context.Performances.Remove(performance);
             await _context.SaveChangesAsync();
+
+            string webRoot = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
+            foreach (var relativePath in filePathsToDelete)
+            {
+                string sanitized = relativePath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
+                string fullPath = Path.Combine(webRoot, sanitized);
+                if (System.IO.File.Exists(fullPath))
+                {
+                    System.IO.File.Delete(fullPath);
+                }
+            }
 
             TempData["StatusMessage"] = "Performance deleted successfully.";
             return RedirectToAction(nameof(Index));
@@ -528,6 +582,114 @@ namespace Concertium.Controllers
         {
             normalizedVenueId = format == PerformanceFormat.Online ? null : rawVenueId;
             normalizedStreamUrl = format == PerformanceFormat.InPerson ? null : rawStreamUrl?.Trim();
+        }
+
+        private async Task<YouTubeBroadcastInfo?> ValidateYouTubeStreamAsync(string? streamUrl, string fieldName)
+        {
+            if (string.IsNullOrWhiteSpace(streamUrl) || ModelState.ContainsKey(fieldName))
+            {
+                return null;
+            }
+
+            var info = await _youTubeService.GetBroadcastInfoAsync(streamUrl);
+            if (info != null && !info.Exists)
+            {
+                ModelState.AddModelError(fieldName, "The specified YouTube video or livestream was not found.");
+            }
+
+            return info;
+        }
+
+        private async Task SyncPerformanceWithYouTubeAsync(Performance performance)
+        {
+            if (string.IsNullOrWhiteSpace(performance.StreamUrl))
+            {
+                return;
+            }
+
+            var currentStatus = PerformanceStatusHelper.GetStatus(performance.StartTimeUtc, performance.EndTimeUtc);
+            if (currentStatus == PerformanceStatus.Completed)
+            {
+                return;
+            }
+
+            var info = await _youTubeService.GetBroadcastInfoAsync(performance.StreamUrl);
+            if (info is not { Exists: true })
+            {
+                return;
+            }
+
+            DateTime startUtc = performance.StartTimeUtc;
+            DateTime? endUtc = performance.EndTimeUtc;
+
+            ApplyYouTubeTimingSync(info, ref startUtc, ref endUtc);
+
+            if (performance.StartTimeUtc != startUtc || performance.EndTimeUtc != endUtc)
+            {
+                performance.StartTimeUtc = startUtc;
+                performance.EndTimeUtc = endUtc;
+                await _context.SaveChangesAsync();
+            }
+        }
+
+        private static void ApplyYouTubeTimingSync(
+            YouTubeBroadcastInfo? info,
+            ref DateTime startTimeUtc,
+            ref DateTime? endTimeUtc)
+        {
+            if (info is not { Exists: true })
+            {
+                return;
+            }
+
+            DateTime now = DateTime.UtcNow;
+
+            switch (info.Status)
+            {
+                case PerformanceStatus.Live:
+                    if (info.ActualStartUtc.HasValue)
+                    {
+                        startTimeUtc = info.ActualStartUtc.Value;
+                    }
+                    else if (startTimeUtc > now)
+                    {
+                        startTimeUtc = now;
+                    }
+
+                    if (endTimeUtc.HasValue && endTimeUtc.Value <= now)
+                    {
+                        endTimeUtc = null;
+                    }
+                    break;
+
+                case PerformanceStatus.Completed:
+                    if (info.ActualStartUtc.HasValue)
+                    {
+                        startTimeUtc = info.ActualStartUtc.Value;
+                    }
+
+                    if (info.ActualEndUtc.HasValue)
+                    {
+                        endTimeUtc = info.ActualEndUtc.Value;
+                    }
+                    else if (PerformanceStatusHelper.GetStatus(startTimeUtc, endTimeUtc, now) != PerformanceStatus.Completed)
+                    {
+                        if (startTimeUtc >= now)
+                        {
+                            startTimeUtc = now.AddMinutes(-1);
+                        }
+
+                        endTimeUtc = now;
+                    }
+                    break;
+
+                case PerformanceStatus.Upcoming:
+                    if (info.ScheduledStartUtc.HasValue)
+                    {
+                        startTimeUtc = info.ScheduledStartUtc.Value;
+                    }
+                    break;
+            }
         }
 
         private async Task<List<Artist>> ResolveAndValidateArtistsAsync(

@@ -12,7 +12,9 @@ namespace Concertium.Controllers
     [Authorize]
     public class RecordingsController : Controller
     {
-        private const long MaxFileSizeBytes = 200L * 1024 * 1024; // 200 MB
+        public const int MaxFileSizeMb = 20000; // Change this single value to adjust the limit (e.g., 200, 500, 1024)
+        public const long MaxFileSizeBytes = MaxFileSizeMb * 1024L * 1024L;
+        private const long TransportLimitBytes = (MaxFileSizeMb + 250L) * 1024L * 1024L;
 
         private static readonly Dictionary<string, (RecordingMediaType MediaType, string ContentType)> AllowedExtensions =
             new(StringComparer.OrdinalIgnoreCase)
@@ -108,8 +110,8 @@ namespace Concertium.Controllers
         // POST: /Recordings/Upload
         [HttpPost]
         [ValidateAntiForgeryToken]
-        [RequestSizeLimit(MaxFileSizeBytes)]
-        [RequestFormLimits(MultipartBodyLengthLimit = MaxFileSizeBytes)]
+        [RequestSizeLimit(TransportLimitBytes)]
+        [RequestFormLimits(MultipartBodyLengthLimit = TransportLimitBytes)]
         public async Task<IActionResult> Upload(UploadRecordingViewModel model)
         {
             var performance = await LoadApprovedPerformanceAsync(model.PerformanceId);
@@ -262,7 +264,9 @@ namespace Concertium.Controllers
 
             if (file.Length > MaxFileSizeBytes)
             {
-                ModelState.AddModelError(nameof(UploadRecordingViewModel.MediaFile), "File size exceeds the 200 MB limit.");
+                ModelState.AddModelError(
+                    nameof(UploadRecordingViewModel.MediaFile),
+                    $"File size exceeds the {MaxFileSizeMb} MB limit.");
                 return null;
             }
 

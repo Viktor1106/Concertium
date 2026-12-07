@@ -1,5 +1,6 @@
 using Concertium.Areas.Identity;
 using Concertium.Data;
+using Concertium.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,6 +23,7 @@ builder.Services.AddDefaultIdentity<ApplicationUser>(
     .AddSignInManager<MySignInManager>()
     .AddEntityFrameworkStores<ApplicationDbContext>();
 builder.Services.AddControllersWithViews();
+builder.Services.AddHttpClient<IYouTubeBroadcastService, YouTubeBroadcastService>();
 
 var app = builder.Build();
 
