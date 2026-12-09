@@ -56,6 +56,19 @@
                 </div>
             }
 
+            @if (Model.CanPublishDirectly)
+            {
+                <div class="form-check mb-3">
+                    <input asp-for="IsOfficial" class="form-check-input" />
+                    <label asp-for="IsOfficial" class="form-check-label">
+                        Mark as official recording
+                    </label>
+                    <div class="form-text">
+                        Uncheck if you are uploading a fan or audience recording.
+                    </div>
+                </div>
+            }
+
             <div class="d-flex gap-2">
                 <button type="submit" class="btn btn-primary">Upload Recording</button>
                 <a asp-controller="Performances" asp-action="Details" asp-route-id="@Model.PerformanceId" class="btn btn-outline-secondary">

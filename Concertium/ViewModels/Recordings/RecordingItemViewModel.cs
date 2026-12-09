@@ -19,5 +19,6 @@ namespace Concertium.ViewModels.Recordings
         public ModerationStatus ModerationStatus { get; set; }
         public bool CanModerate { get; set; }
         public bool CanDelete { get; set; }
+        public bool IsOfficial { get; set; }
     }
 }

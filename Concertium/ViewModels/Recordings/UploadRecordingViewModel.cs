@@ -26,5 +26,6 @@ namespace Concertium.ViewModels.Recordings
 
         public bool IsMod { get; set; }
         public bool CanPublishDirectly { get; set; }
+        public bool IsOfficial { get; set; }
     }
 }

@@ -260,6 +260,9 @@ namespace Concertium.Data.Migrations
                     b.Property<long>("FileSizeBytes")
                         .HasColumnType("bigint");
 
+                    b.Property<bool>("IsOfficial")
+                        .HasColumnType("bit");
+
                     b.Property<int>("MediaType")
                         .HasColumnType("int");
 

@@ -7,6 +7,39 @@
     <link rel="stylesheet" href="~/css/venues.css" asp-append-version="true" />
 }
 
+<div class="card card-body mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label for="mapSearchQuery" class="form-label">Search</label>
+            <input type="text" id="mapSearchQuery" class="form-control" placeholder="Venue, city, event, or artist..." />
+        </div>
+        <div class="col-md-2">
+            <label for="mapTimeFilter" class="form-label">Timeframe</label>
+            <select id="mapTimeFilter" class="form-select">
+                <option value="">Any time</option>
+                <option value="now">Now (Live)</option>
+                <option value="today">Today</option>
+                <option value="month">This month</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label for="mapFormatFilter" class="form-label">Format</label>
+            <select id="mapFormatFilter" class="form-select"
+                    asp-items="Html.GetEnumSelectList<Concertium.Models.PerformanceFormat>()">
+                <option value="">All formats</option>
+            </select>
+        </div>
+        <div class="col-md-4 d-flex align-items-center gap-3">
+            <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" id="mapHasRecordings" />
+                <label class="form-check-label" for="mapHasRecordings">Has recordings</label>
+            </div>
+            <button type="button" id="mapFilterBtn" class="btn btn-primary">Filter</button>
+            <button type="button" id="mapResetBtn" class="btn btn-outline-secondary">Reset</button>
+        </div>
+    </div>
+</div>
+
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1>Venues Map</h1>
     <div class="d-flex gap-2">

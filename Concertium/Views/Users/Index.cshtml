@@ -1,0 +1,115 @@
+﻿@model Concertium.ViewModels.Users.IndexUsersViewModel
+
+@{
+    ViewData["Title"] = "User & Role Management";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="mb-0">User &amp; Role Management</h1>
+</div>
+
+@if (TempData["StatusMessage"] != null)
+{
+    <div class="alert alert-info alert-dismissible fade show" role="alert">
+        @TempData["StatusMessage"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+<form method="get" asp-action="Index" class="card card-body mb-4">
+    <div class="row g-3 align-items-end">
+        <div class="col-md-5">
+            <label for="searchQuery" class="form-label">Search user</label>
+            <input type="text" id="searchQuery" name="searchQuery" value="@Model.SearchQuery"
+                   class="form-control" placeholder="Username or email..." />
+        </div>
+        <div class="col-md-4">
+            <label for="roleFilter" class="form-label">Role</label>
+            <select id="roleFilter" name="roleFilter" class="form-select">
+                <option value="" selected="@(string.IsNullOrEmpty(Model.RoleFilter))">All users</option>
+                <option value="Admin" selected="@(Model.RoleFilter == "Admin")">Admins</option>
+                <option value="Moderator" selected="@(Model.RoleFilter == "Moderator")">Moderators</option>
+                <option value="Artist" selected="@(Model.RoleFilter == "Artist")">Verified Artists</option>
+                <option value="User" selected="@(Model.RoleFilter == "User")">Regular Listeners</option>
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Filter</button>
+            <a asp-action="Index" class="btn btn-outline-secondary">Reset</a>
+        </div>
+    </div>
+</form>
+
+<div class="table-responsive">
+    <table class="table table-hover align-middle">
+        <thead>
+            <tr>
+                <th>User</th>
+                <th>Email</th>
+                <th>Roles &amp; Profile</th>
+                <th class="text-end">Staff Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var user in Model.Users)
+            {
+                bool isSelf = user.Id == Model.CurrentUserId;
+                <tr>
+                    <td>
+                        <strong>@user.UserName</strong>
+                        @if (isSelf)
+                        {
+                            <span class="badge bg-secondary ms-1">You</span>
+                        }
+                    </td>
+                    <td>@user.Email</td>
+                    <td>
+                        <div class="d-flex gap-1 flex-wrap">
+                            @if (user.IsAdmin)
+                            {
+                                <span class="badge bg-danger">Admin</span>
+                            }
+                            @if (user.IsModerator)
+                            {
+                                <span class="badge bg-warning text-dark">Moderator</span>
+                            }
+                            @foreach (var artist in user.VerifiedArtists)
+                            {
+                                <a asp-controller="Artists" asp-action="Details" asp-route-id="@artist.Id"
+                                   class="badge bg-info text-dark text-decoration-none">
+                                    Artist: @artist.Name
+                                </a>
+                            }
+                            @if (!user.IsAdmin && !user.IsModerator && !user.IsVerifiedArtist)
+                            {
+                                <span class="badge bg-light text-dark border">Listener</span>
+                            }
+                        </div>
+                    </td>
+                    <td class="text-end">
+                        <div class="d-inline-flex gap-2">
+                            <form asp-action="ToggleRole" method="post">
+                                <input type="hidden" name="userId" value="@user.Id" />
+                                <input type="hidden" name="roleName" value="Moderator" />
+                                <button type="submit"
+                                        class="btn btn-sm @(user.IsModerator ? "btn-outline-warning" : "btn-outline-primary")">
+                                    @(user.IsModerator ? "Revoke Moderator" : "Make Moderator")
+                                </button>
+                            </form>
+
+                            <form asp-action="ToggleRole" method="post">
+                                <input type="hidden" name="userId" value="@user.Id" />
+                                <input type="hidden" name="roleName" value="Admin" />
+                                <button type="submit"
+                                        disabled="@(isSelf && user.IsAdmin)"
+                                        class="btn btn-sm @(user.IsAdmin ? "btn-outline-danger" : "btn-outline-dark")">
+                                    @(user.IsAdmin ? "Revoke Admin" : "Make Admin")
+                                </button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

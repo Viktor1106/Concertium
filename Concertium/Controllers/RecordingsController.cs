@@ -93,6 +93,7 @@ namespace Concertium.Controllers
             }
 
             bool isOwner = IsPerformanceOwner(performance);
+            bool canPublishDirectly = canModerate || isOwner;
 
             var vm = new UploadRecordingViewModel
             {
@@ -100,7 +101,8 @@ namespace Concertium.Controllers
                 PerformanceTitle = performance.Title,
                 Title = $"{performance.Title} — Live Recording",
                 IsMod = canModerate,
-                CanPublishDirectly = canModerate || isOwner,
+                CanPublishDirectly = canPublishDirectly,
+                IsOfficial = canPublishDirectly,
                 ModerationStatus = ModerationStatus.Approved
             };
 
@@ -127,13 +129,18 @@ namespace Concertium.Controllers
             }
 
             bool isOwner = IsPerformanceOwner(performance);
+            bool canPublishDirectly = canModerate || isOwner;
             var fileSpec = ValidateMediaFile(model.MediaFile);
 
             if (!ModelState.IsValid || fileSpec == null || model.MediaFile == null)
             {
                 model.PerformanceTitle = performance.Title;
                 model.IsMod = canModerate;
-                model.CanPublishDirectly = canModerate || isOwner;
+                model.CanPublishDirectly = canPublishDirectly;
+                if (!canPublishDirectly)
+                {
+                    model.IsOfficial = false;
+                }
                 return View(model);
             }
 
@@ -142,6 +149,8 @@ namespace Concertium.Controllers
             ModerationStatus status = canModerate
                 ? model.ModerationStatus
                 : (isOwner ? ModerationStatus.Approved : ModerationStatus.Pending);
+
+            bool isOfficial = canPublishDirectly && model.IsOfficial;
 
             var recording = new PerformanceRecording
             {
@@ -155,7 +164,8 @@ namespace Concertium.Controllers
                 FileSizeBytes = model.MediaFile.Length,
                 UploadedAtUtc = DateTime.UtcNow,
                 UploadedByUserId = _userManager.GetUserId(User),
-                ModerationStatus = status
+                ModerationStatus = status,
+                IsOfficial = isOfficial
             };
 
             _context.PerformanceRecordings.Add(recording);

@@ -17,6 +17,7 @@ namespace Concertium.ViewModels.Performances
         public string? StreamUrl { get; set; }
 
         public List<ArtistLinkViewModel> Artists { get; set; } = new();
+        public int RecordingsCount { get; set; }
 
         public ModerationStatus? ModerationStatus { get; set; }
         public int? OriginalPerformanceId { get; set; }
@@ -28,6 +29,8 @@ namespace Concertium.ViewModels.Performances
         public IEnumerable<PerformanceListItemViewModel> Performances { get; set; } = new List<PerformanceListItemViewModel>();
         public PerformanceStatus? StatusFilter { get; set; }
         public PerformanceFormat? FormatFilter { get; set; }
+        public string? TimeFilter { get; set; }
+        public bool HasRecordings { get; set; }
         public string? SearchQuery { get; set; }
         public bool IsMod { get; set; }
     }

@@ -1,4 +1,5 @@
 ﻿@using Concertium.Models
+@using Concertium.Helpers
 @model Concertium.ViewModels.Performances.DetailsPerformanceViewModel
 
 @{
@@ -112,6 +113,38 @@
     }
 </div>
 
+@{
+    var embedUrl = YouTubeUrlHelper.GetEmbedUrl(Model.StreamUrl);
+}
+
+@if (!string.IsNullOrEmpty(embedUrl))
+{
+    <div class="card my-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span>
+                @(Model.Status == PerformanceStatus.Live
+                    ? "Live Broadcast"
+                    : Model.Status == PerformanceStatus.Upcoming
+                        ? "Scheduled Broadcast"
+                        : "Broadcast Replay")
+            </span>
+            <a href="@Model.StreamUrl" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-secondary">
+                Watch on YouTube
+            </a>
+        </div>
+        <div class="card-body p-0">
+            <div class="ratio ratio-16x9">
+                <iframe src="@embedUrl"
+                        title="@Model.Title — YouTube Broadcast"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        referrerpolicy="strict-origin-when-cross-origin"
+                        allowfullscreen>
+                </iframe>
+            </div>
+        </div>
+    </div>
+}
+
 <hr class="my-4" />
 
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -145,81 +178,107 @@
 }
 else
 {
-    <div class="row g-3">
-        @foreach (var rec in Model.Recordings)
+    var recordingSections = new[]
+    {
+        (Title: "Official Recordings", Items: Model.Recordings.Where(r => r.IsOfficial).ToList()),
+        (Title: "Fan & Community Recordings", Items: Model.Recordings.Where(r => !r.IsOfficial).ToList())
+    };
+
+    foreach (var sectionGroup in recordingSections)
+    {
+        if (sectionGroup.Items.Count == 0)
         {
-            <div class="col-md-6">
-                <div class="card h-100">
-                    <div class="card-body">
-                        <div class="d-flex justify-content-between align-items-start mb-2">
-                            <h5 class="card-title mb-0">@rec.Title</h5>
-                            @if (rec.ModerationStatus != ModerationStatus.Approved)
+            continue;
+        }
+
+        <h5 class="mt-3 mb-3">@sectionGroup.Title (@sectionGroup.Items.Count)</h5>
+        <div class="row g-3 mb-4">
+            @foreach (var rec in sectionGroup.Items)
+            {
+                <div class="col-md-6">
+                    <div class="card h-100">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <h5 class="card-title mb-0">@rec.Title</h5>
+                                <div class="d-flex gap-1 flex-shrink-0">
+                                    @if (rec.IsOfficial)
+                                    {
+                                        <span class="badge bg-primary">Official</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-light text-dark border">Fan</span>
+                                    }
+
+                                    @if (rec.ModerationStatus != ModerationStatus.Approved)
+                                    {
+                                        <span class="badge bg-warning text-dark">@rec.ModerationStatus</span>
+                                    }
+                                </div>
+                            </div>
+
+                            <p class="text-muted small mb-2">
+                                Uploaded by <strong>@rec.UploadedByUserName</strong> · @rec.FileSizeFormatted
+                            </p>
+
+                            @if (!string.IsNullOrWhiteSpace(rec.Description))
                             {
-                                <span class="badge bg-warning text-dark">@rec.ModerationStatus</span>
-                            }
-                        </div>
-
-                        <p class="text-muted small mb-2">
-                            Uploaded by <strong>@rec.UploadedByUserName</strong> · @rec.FileSizeFormatted
-                        </p>
-
-                        @if (!string.IsNullOrWhiteSpace(rec.Description))
-                        {
-                            <p class="card-text small">@rec.Description</p>
-                        }
-
-                        @if (rec.MediaType == RecordingMediaType.Video)
-                        {
-                            <video controls preload="metadata" class="recording-media-player mb-2">
-                                <source src="@rec.FilePath" type="@rec.ContentType" />
-                                Your browser does not support HTML5 video playback.
-                            </video>
-                        }
-                        else
-                        {
-                            <audio controls preload="metadata" class="recording-audio-player my-2">
-                                <source src="@rec.FilePath" type="@rec.ContentType" />
-                                Your browser does not support HTML5 audio playback.
-                            </audio>
-                        }
-
-                        <div class="d-flex gap-2 mt-2">
-                            <a href="@rec.FilePath" download="@rec.OriginalFileName" class="btn btn-sm btn-outline-secondary">
-                                Download (@rec.FileSizeFormatted)
-                            </a>
-
-                            @if (rec.CanModerate && rec.ModerationStatus != ModerationStatus.Approved)
-                            {
-                                <form asp-controller="Recordings" asp-action="Approve" asp-route-id="@rec.Id" method="post">
-                                    <button type="submit" class="btn btn-sm btn-success">Approve</button>
-                                </form>
+                                <p class="card-text small">@rec.Description</p>
                             }
 
-                            @if (rec.CanDelete)
+                            @if (rec.MediaType == RecordingMediaType.Video)
                             {
-                                <form asp-controller="Recordings" asp-action="Delete" asp-route-id="@rec.Id" method="post"
-                                      onsubmit="return confirm('Delete this recording permanently?');">
-                                    <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
-                                </form>
+                                <video controls preload="metadata" class="recording-media-player mb-2">
+                                    <source src="@rec.FilePath" type="@rec.ContentType" />
+                                    Your browser does not support HTML5 video playback.
+                                </video>
+                            }
+                            else
+                            {
+                                <audio controls preload="metadata" class="recording-audio-player my-2">
+                                    <source src="@rec.FilePath" type="@rec.ContentType" />
+                                    Your browser does not support HTML5 audio playback.
+                                </audio>
                             }
 
-                            @if (User.Identity?.IsAuthenticated == true)
-                            {
-                                <a asp-controller="Reports"
-                                   asp-action="Create"
-                                   asp-route-targetType="@ReportTargetType.Recording"
-                                   asp-route-targetId="@rec.Id"
-                                   asp-route-returnUrl="@Url.Action("Details", "Performances", new { id = Model.Id })"
-                                   class="btn btn-sm btn-outline-danger">
-                                    Report
+                            <div class="d-flex gap-2 mt-2 flex-wrap">
+                                <a href="@rec.FilePath" download="@rec.OriginalFileName" class="btn btn-sm btn-outline-secondary">
+                                    Download (@rec.FileSizeFormatted)
                                 </a>
-                            }
+
+                                @if (rec.CanModerate && rec.ModerationStatus != ModerationStatus.Approved)
+                                {
+                                    <form asp-controller="Recordings" asp-action="Approve" asp-route-id="@rec.Id" method="post">
+                                        <button type="submit" class="btn btn-sm btn-success">Approve</button>
+                                    </form>
+                                }
+
+                                @if (rec.CanDelete)
+                                {
+                                    <form asp-controller="Recordings" asp-action="Delete" asp-route-id="@rec.Id" method="post"
+                                          onsubmit="return confirm('Delete this recording permanently?');">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                                    </form>
+                                }
+
+                                @if (User.Identity?.IsAuthenticated == true)
+                                {
+                                    <a asp-controller="Reports"
+                                       asp-action="Create"
+                                       asp-route-targetType="@ReportTargetType.Recording"
+                                       asp-route-targetId="@rec.Id"
+                                       asp-route-returnUrl="@Url.Action("Details", "Performances", new { id = Model.Id })"
+                                       class="btn btn-sm btn-outline-danger">
+                                        Report
+                                    </a>
+                                }
+                            </div>
                         </div>
                     </div>
                 </div>
-            </div>
-        }
-    </div>
+            }
+        </div>
+    }
 }
 
 @section Scripts {

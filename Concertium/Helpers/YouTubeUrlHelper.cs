@@ -75,5 +75,12 @@ namespace Concertium.Helpers
 
             return null;
         }
+
+        public static string? GetEmbedUrl(string? url)
+        {
+            return TryExtractVideoId(url, out string videoId)
+                ? $"https://www.youtube.com/embed/{videoId}"
+                : null;
+        }
     }
 }

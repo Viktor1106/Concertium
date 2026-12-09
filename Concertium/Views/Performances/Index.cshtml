@@ -23,35 +23,51 @@
     </div>
 }
 
-<form method="get" asp-action="Index" class="row g-2 mb-4">
-    <div class="col-md-4">
-        <input type="text"
-               name="searchQuery"
-               value="@Model.SearchQuery"
-               class="form-control"
-               placeholder="Search by title, artist, venue, or city..." />
-    </div>
-    <div class="col-md-3">
-        <select name="statusFilter" class="form-select">
-            <option value="">All Statuses</option>
-            @foreach (PerformanceStatus status in Enum.GetValues(typeof(PerformanceStatus)))
-            {
-                <option value="@status" selected="@(Model.StatusFilter == status)">@status</option>
-            }
-        </select>
-    </div>
-    <div class="col-md-3">
-        <select name="formatFilter" class="form-select">
-            <option value="">All Formats</option>
-            @foreach (PerformanceFormat format in Enum.GetValues(typeof(PerformanceFormat)))
-            {
-                <option value="@format" selected="@(Model.FormatFilter == format)">@format</option>
-            }
-        </select>
-    </div>
-    <div class="col-md-2 d-flex gap-2">
-        <button type="submit" class="btn btn-outline-primary flex-grow-1">Filter</button>
-        <a asp-action="Index" class="btn btn-outline-secondary">Reset</a>
+<form method="get" asp-action="Index" class="card card-body mb-4">
+    <div class="row g-3 align-items-end">
+        <div class="col-md-3">
+            <label for="searchQuery" class="form-label">Search</label>
+            <input type="text" id="searchQuery" name="searchQuery" value="@Model.SearchQuery"
+                   class="form-control" placeholder="Title, artist, venue, city..." />
+        </div>
+
+        <div class="col-md-2">
+            <label for="timeFilter" class="form-label">Timeframe</label>
+            <select id="timeFilter" name="timeFilter" class="form-select">
+                <option value="" selected="@(string.IsNullOrEmpty(Model.TimeFilter))">Any time</option>
+                <option value="now" selected="@(Model.TimeFilter == "now")">Now (Live)</option>
+                <option value="today" selected="@(Model.TimeFilter == "today")">Today</option>
+                <option value="month" selected="@(Model.TimeFilter == "month")">This month</option>
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <label for="formatFilter" class="form-label">Format</label>
+            <select id="formatFilter" name="formatFilter" class="form-select"
+                    asp-items="Html.GetEnumSelectList<PerformanceFormat>()">
+                <option value="">All formats</option>
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <label for="statusFilter" class="form-label">Status</label>
+            <select id="statusFilter" name="statusFilter" class="form-select"
+                    asp-items="Html.GetEnumSelectList<PerformanceStatus>()">
+                <option value="">All statuses</option>
+            </select>
+        </div>
+
+        <div class="col-md-3">
+            <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" id="hasRecordings"
+                       name="hasRecordings" value="true" checked="@Model.HasRecordings" />
+                <label class="form-check-label" for="hasRecordings">Has recordings</label>
+            </div>
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Filter</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Reset</a>
+            </div>
+        </div>
     </div>
 </form>
 
@@ -123,6 +139,10 @@
                             <small class="text-muted d-block">Edit for: @item.OriginalPerformanceTitle</small>
                         }
                     </td>
+                }
+                @if (item.RecordingsCount > 0)
+                {
+                    <span class="badge bg-info text-dark">@item.RecordingsCount rec.</span>
                 }
                 <td>
                     @if (User.Identity?.IsAuthenticated == true)

@@ -38,14 +38,43 @@
                         </li>
                         @if (User.IsInRole("Admin") || User.IsInRole("Moderator"))
                         {
-                            <li class="nav-item">
-                                <a class="nav-link text-dark" asp-area="" asp-controller="Recordings" asp-action="Index">Recordings Queue</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link text-dark" asp-area="" asp-controller="Reports" asp-action="Index">Reports Queue</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link text-dark" asp-area="" asp-controller="Profile" asp-action="ClaimsQueue">Artist Claims</a>
+                            <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle text-dark" href="#" id="staffMenu" role="button"
+                                   data-bs-toggle="dropdown" aria-expanded="false">
+                                    Moderation
+                                </a>
+                                <ul class="dropdown-menu" aria-labelledby="staffMenu">
+                                    <li>
+                                        <a class="dropdown-item fw-semibold" asp-area="" asp-controller="Moderation" asp-action="Index">
+                                            Moderation Hub
+                                        </a>
+                                    </li>
+                                    <li><hr class="dropdown-divider" /></li>
+                                    <li>
+                                        <a class="dropdown-item" asp-area="" asp-controller="Recordings" asp-action="Index">
+                                            Recordings Queue
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item" asp-area="" asp-controller="Reports" asp-action="Index">
+                                            Reports Queue
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item" asp-area="" asp-controller="Profile" asp-action="ClaimsQueue">
+                                            Artist Claims
+                                        </a>
+                                    </li>
+                                    @if (User.IsInRole("Admin"))
+                                    {
+                                        <li><hr class="dropdown-divider" /></li>
+                                        <li>
+                                            <a class="dropdown-item" asp-area="" asp-controller="Users" asp-action="Index">
+                                                Users &amp; Roles
+                                            </a>
+                                        </li>
+                                    }
+                                </ul>
                             </li>
                         }
                         <li class="nav-item">

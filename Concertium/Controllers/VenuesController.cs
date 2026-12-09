@@ -136,9 +136,18 @@ namespace Concertium.Controllers
 
         // GET: /Venues/GetMapData
         [HttpGet]
-        public async Task<IActionResult> GetMapData()
+        public async Task<IActionResult> GetMapData(
+            string? searchQuery = null,
+            PerformanceFormat? formatFilter = null,
+            string? timeFilter = null,
+            bool hasRecordings = false)
         {
             DateTime utcNow = DateTime.UtcNow;
+            DateTime todayStart = utcNow.Date;
+            DateTime monthStart = new DateTime(utcNow.Year, utcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+
+            bool hasPerfFilters = formatFilter.HasValue || !string.IsNullOrWhiteSpace(timeFilter) || hasRecordings;
+            string? term = string.IsNullOrWhiteSpace(searchQuery) ? null : searchQuery.Trim();
 
             var rawVenues = await _context.Venues
                 .AsNoTracking()
@@ -153,35 +162,97 @@ namespace Concertium.Controllers
                     v.Longitude,
                     Performances = v.Performances
                         .Where(p => p.ModerationStatus == ModerationStatus.Approved && p.OriginalPerformanceId == null)
-                        .OrderByDescending(p => p.StartTimeUtc)
-                        .Take(4)
                         .Select(p => new
                         {
                             p.Id,
                             p.Title,
+                            p.Format,
                             p.StartTimeUtc,
-                            p.EndTimeUtc
+                            p.EndTimeUtc,
+                            ArtistNames = p.Artists.Select(a => a.Name).ToList(),
+                            HasApprovedRecordings = p.Recordings.Any(r => r.ModerationStatus == ModerationStatus.Approved)
                         })
                         .ToList()
                 })
                 .ToListAsync();
 
-            var result = rawVenues.Select(v => new
-            {
-                id = v.Id,
-                name = v.Name,
-                city = v.City,
-                address = v.Address,
-                latitude = v.Latitude,
-                longitude = v.Longitude,
-                performances = v.Performances.Select(p => new
+            var result = rawVenues
+                .Select(v =>
                 {
-                    id = p.Id,
-                    title = p.Title,
-                    startDate = p.StartTimeUtc.ToString("yyyy-MM-dd"),
-                    status = PerformanceStatusHelper.GetStatus(p.StartTimeUtc, p.EndTimeUtc, utcNow).ToString()
+                    var perfs = v.Performances.AsEnumerable();
+
+                    if (formatFilter.HasValue)
+                    {
+                        perfs = perfs.Where(p => p.Format == formatFilter.Value);
+                    }
+
+                    if (hasRecordings)
+                    {
+                        perfs = perfs.Where(p => p.HasApprovedRecordings);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(timeFilter))
+                    {
+                        perfs = timeFilter.Trim().ToLowerInvariant() switch
+                        {
+                            "now" => perfs.Where(p => p.StartTimeUtc <= utcNow && (p.EndTimeUtc == null || p.EndTimeUtc >= utcNow)),
+                            "today" => perfs.Where(p => p.StartTimeUtc >= todayStart && p.StartTimeUtc < todayStart.AddDays(1)),
+                            "month" => perfs.Where(p => p.StartTimeUtc >= monthStart && p.StartTimeUtc < monthStart.AddMonths(1)),
+                            _ => perfs
+                        };
+                    }
+
+                    bool venueMatchesText = term == null ||
+                        v.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                        v.City.Contains(term, StringComparison.OrdinalIgnoreCase);
+
+                    if (term != null && !venueMatchesText)
+                    {
+                        perfs = perfs.Where(p =>
+                            p.Title.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                            p.ArtistNames.Any(a => a.Contains(term, StringComparison.OrdinalIgnoreCase)));
+                    }
+
+                    var matchingPerformances = perfs
+                        .OrderByDescending(p => p.StartTimeUtc)
+                        .Take(4)
+                        .Select(p => new
+                        {
+                            id = p.Id,
+                            title = p.Title,
+                            format = p.Format.ToString(),
+                            startDate = p.StartTimeUtc.ToString("yyyy-MM-dd"),
+                            status = PerformanceStatusHelper.GetStatus(p.StartTimeUtc, p.EndTimeUtc, utcNow).ToString()
+                        })
+                        .ToList();
+
+                    bool includeVenue = hasPerfFilters
+                        ? matchingPerformances.Count > 0
+                        : (venueMatchesText || matchingPerformances.Count > 0);
+
+                    return new
+                    {
+                        id = v.Id,
+                        name = v.Name,
+                        city = v.City,
+                        address = v.Address,
+                        latitude = v.Latitude,
+                        longitude = v.Longitude,
+                        includeVenue,
+                        performances = matchingPerformances
+                    };
                 })
-            });
+                .Where(v => v.includeVenue)
+                .Select(v => new
+                {
+                    v.id,
+                    v.name,
+                    v.city,
+                    v.address,
+                    v.latitude,
+                    v.longitude,
+                    v.performances
+                });
 
             return Json(result);
         }

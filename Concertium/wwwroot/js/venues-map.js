@@ -114,7 +114,7 @@ function initVenueDetailsMap() {
         .addTo(map);
 }
 
-async function initVenuesOverviewMap() {
+function initVenuesOverviewMap() {
     const mapContainer = document.getElementById('venues-overview-map');
     if (!mapContainer || typeof maplibregl === 'undefined') {
         return;
@@ -122,6 +122,13 @@ async function initVenuesOverviewMap() {
 
     const dataUrl = mapContainer.dataset.url;
     const detailsBaseUrl = mapContainer.dataset.detailsUrl;
+
+    const searchInput = document.getElementById('mapSearchQuery');
+    const timeSelect = document.getElementById('mapTimeFilter');
+    const formatSelect = document.getElementById('mapFormatFilter');
+    const recordingsCheckbox = document.getElementById('mapHasRecordings');
+    const filterBtn = document.getElementById('mapFilterBtn');
+    const resetBtn = document.getElementById('mapResetBtn');
 
     const map = new maplibregl.Map({
         container: 'venues-overview-map',
@@ -132,80 +139,144 @@ async function initVenuesOverviewMap() {
 
     map.addControl(new maplibregl.NavigationControl(), 'top-right');
 
-    try {
-        const response = await fetch(dataUrl);
-        if (!response.ok) {
-            return;
+    let activeMarkers = [];
+
+    function clearMarkers() {
+        activeMarkers.forEach((marker) => marker.remove());
+        activeMarkers = [];
+    }
+
+    function buildPopupContent(venue) {
+        const popupContent = document.createElement('div');
+
+        const titleEl = document.createElement('div');
+        titleEl.className = 'venue-popup-title';
+        titleEl.textContent = venue.name;
+
+        const metaEl = document.createElement('div');
+        metaEl.className = 'venue-popup-meta';
+        metaEl.textContent = venue.address ? `${venue.city}, ${venue.address}` : venue.city;
+
+        popupContent.append(titleEl, metaEl);
+
+        if (Array.isArray(venue.performances) && venue.performances.length > 0) {
+            const sectionLabel = document.createElement('div');
+            sectionLabel.className = 'venue-popup-section-label';
+            sectionLabel.textContent = 'Performances';
+
+            const listEl = document.createElement('ul');
+            listEl.className = 'venue-popup-perf-list';
+
+            venue.performances.forEach((perf) => {
+                const itemEl = document.createElement('li');
+                itemEl.className = 'venue-popup-perf-item';
+
+                const perfLink = document.createElement('a');
+                perfLink.href = `/Performances/Details/${perf.id}`;
+                perfLink.textContent = `${perf.title} (${perf.startDate} · ${perf.status})`;
+
+                itemEl.appendChild(perfLink);
+                listEl.appendChild(itemEl);
+            });
+
+            popupContent.append(sectionLabel, listEl);
         }
 
-        const venues = await response.json();
-        if (!Array.isArray(venues) || venues.length === 0) {
-            return;
-        }
+        const linkEl = document.createElement('a');
+        linkEl.href = `${detailsBaseUrl}/${venue.id}`;
+        linkEl.className = 'btn btn-sm btn-primary';
+        linkEl.textContent = 'View Venue';
 
-        const bounds = new maplibregl.LngLatBounds();
+        popupContent.appendChild(linkEl);
+        return popupContent;
+    }
 
-        venues.forEach((venue) => {
-            const coords = [venue.longitude, venue.latitude];
-            bounds.extend(coords);
-
-            const popupContent = document.createElement('div');
-
-            const titleEl = document.createElement('div');
-            titleEl.className = 'venue-popup-title';
-            titleEl.textContent = venue.name;
-
-            const metaEl = document.createElement('div');
-            metaEl.className = 'venue-popup-meta';
-            metaEl.textContent = `${venue.city}, ${venue.address}`;
-
-            popupContent.append(titleEl, metaEl);
-
-            if (Array.isArray(venue.performances) && venue.performances.length > 0) {
-                const sectionLabel = document.createElement('div');
-                sectionLabel.className = 'venue-popup-section-label';
-                sectionLabel.textContent = 'Performances';
-
-                const listEl = document.createElement('ul');
-                listEl.className = 'venue-popup-perf-list';
-
-                venue.performances.forEach((perf) => {
-                    const itemEl = document.createElement('li');
-                    itemEl.className = 'venue-popup-perf-item';
-
-                    const perfLink = document.createElement('a');
-                    perfLink.href = `/Performances/Details/${perf.id}`;
-                    perfLink.textContent = `${perf.title} (${perf.startDate} · ${perf.status})`;
-
-                    itemEl.appendChild(perfLink);
-                    listEl.appendChild(itemEl);
-                });
-
-                popupContent.append(sectionLabel, listEl);
+    async function loadVenues() {
+        try {
+            const params = new URLSearchParams();
+            if (searchInput && searchInput.value.trim()) {
+                params.set('searchQuery', searchInput.value.trim());
+            }
+            if (timeSelect && timeSelect.value) {
+                params.set('timeFilter', timeSelect.value);
+            }
+            if (formatSelect && formatSelect.value) {
+                params.set('formatFilter', formatSelect.value);
+            }
+            if (recordingsCheckbox && recordingsCheckbox.checked) {
+                params.set('hasRecordings', 'true');
             }
 
-            const linkEl = document.createElement('a');
-            linkEl.href = `${detailsBaseUrl}/${venue.id}`;
-            linkEl.className = 'btn btn-sm btn-primary';
-            linkEl.textContent = 'View Venue';
+            const queryString = params.toString();
+            const requestUrl = queryString ? `${dataUrl}?${queryString}` : dataUrl;
 
-            popupContent.appendChild(linkEl);
+            const response = await fetch(requestUrl);
+            if (!response.ok) {
+                return;
+            }
 
-            new maplibregl.Marker()
-                .setLngLat(coords)
-                .setPopup(new maplibregl.Popup({ offset: 25 }).setDOMContent(popupContent))
-                .addTo(map);
-        });
+            const venues = await response.json();
+            clearMarkers();
 
-        if (venues.length === 1) {
-            map.setCenter([venues[0].longitude, venues[0].latitude]);
-            map.setZoom(14);
-        } else {
-            map.fitBounds(bounds, { padding: 60, maxZoom: 15 });
+            if (!Array.isArray(venues) || venues.length === 0) {
+                return;
+            }
+
+            const bounds = new maplibregl.LngLatBounds();
+            let plottedCount = 0;
+
+            venues.forEach((venue) => {
+                if (venue.latitude == null || venue.longitude == null) {
+                    return;
+                }
+
+                const coords = [venue.longitude, venue.latitude];
+                bounds.extend(coords);
+                plottedCount++;
+
+                const marker = new maplibregl.Marker()
+                    .setLngLat(coords)
+                    .setPopup(new maplibregl.Popup({ offset: 25 }).setDOMContent(buildPopupContent(venue)))
+                    .addTo(map);
+
+                activeMarkers.push(marker);
+            });
+
+            if (plottedCount === 1) {
+                const single = venues.find((v) => v.latitude != null && v.longitude != null);
+                map.flyTo({ center: [single.longitude, single.latitude], zoom: 14 });
+            } else if (plottedCount > 1) {
+                map.fitBounds(bounds, { padding: 60, maxZoom: 15 });
+            }
+        } catch (err) {
+            console.error('Failed to load venues map data:', err);
         }
-    } catch (err) {
-        console.error('Failed to load venues map data:', err);
     }
+
+    if (filterBtn) {
+        filterBtn.addEventListener('click', loadVenues);
+    }
+
+    if (searchInput) {
+        searchInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                loadVenues();
+            }
+        });
+    }
+
+    if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+            if (searchInput) searchInput.value = '';
+            if (timeSelect) timeSelect.value = '';
+            if (formatSelect) formatSelect.value = '';
+            if (recordingsCheckbox) recordingsCheckbox.checked = false;
+            loadVenues();
+        });
+    }
+
+    loadVenues();
 }
 
 document.addEventListener('DOMContentLoaded', () => {

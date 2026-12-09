@@ -40,5 +40,6 @@ namespace Concertium.Models
         public ApplicationUser? UploadedByUser { get; set; }
 
         public ModerationStatus ModerationStatus { get; set; } = ModerationStatus.Pending;
+        public bool IsOfficial { get; set; }
     }
 }

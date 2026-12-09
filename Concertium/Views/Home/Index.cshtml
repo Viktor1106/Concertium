@@ -1,8 +1,212 @@
-﻿@{
-    ViewData["Title"] = "Home Page";
+﻿@using Concertium.Models
+@model Concertium.ViewModels.Home.HomeIndexViewModel
+
+@{
+    ViewData["Title"] = "Home";
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+<div class="p-4 p-md-5 mb-4 rounded-3 bg-light border">
+    <div class="row align-items-center g-4">
+        <div class="col-lg-8">
+            <h1 class="display-5 fw-bold">Discover Live Concerts &amp; Community Archives</h1>
+            <p class="lead text-muted mb-4">
+                Track upcoming shows, watch synchronized YouTube livestreams, explore concert venues on an interactive map, and listen to official and fan recordings.
+            </p>
+            <div class="d-flex flex-wrap gap-2">
+                <a asp-controller="Performances" asp-action="Index" class="btn btn-primary btn-lg">
+                    Browse Performances
+                </a>
+                <a asp-controller="Venues" asp-action="Map" class="btn btn-outline-primary btn-lg">
+                    Explore Venues Map
+                </a>
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    <a asp-controller="Performances" asp-action="Create" class="btn btn-outline-secondary btn-lg">
+                        Add Performance
+                    </a>
+                }
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="row g-2 text-center">
+                <div class="col-6">
+                    <div class="card card-body py-3">
+                        <div class="fs-3 fw-bold text-primary">@Model.ApprovedPerformancesCount</div>
+                        <div class="small text-muted">Performances</div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="card card-body py-3">
+                        <div class="fs-3 fw-bold text-primary">@Model.ApprovedArtistsCount</div>
+                        <div class="small text-muted">Artists</div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="card card-body py-3">
+                        <div class="fs-3 fw-bold text-primary">@Model.ApprovedVenuesCount</div>
+                        <div class="small text-muted">Venues</div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="card card-body py-3">
+                        <div class="fs-3 fw-bold text-primary">@Model.ApprovedRecordingsCount</div>
+                        <div class="small text-muted">Recordings</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
+
+@if (Model.LivePerformances.Count > 0)
+{
+    <section class="mb-5">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h2 class="h4 mb-0">
+                <span class="badge bg-danger me-2">LIVE</span>Happening Now
+            </h2>
+            <a asp-controller="Performances" asp-action="Index" asp-route-timeFilter="now" class="btn btn-sm btn-outline-danger">
+                View All Live
+            </a>
+        </div>
+        <div class="row g-3">
+            @foreach (var perf in Model.LivePerformances)
+            {
+                <div class="col-md-6">
+                    <div class="card border-danger h-100">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <h5 class="card-title mb-0">
+                                    <a asp-controller="Performances" asp-action="Details" asp-route-id="@perf.Id" class="text-decoration-none">
+                                        @perf.Title
+                                    </a>
+                                </h5>
+                                <span class="badge bg-light text-dark border">@perf.Format</span>
+                            </div>
+                            <p class="small text-muted mb-2">
+                                @string.Join(", ", perf.Artists.Select(a => a.Name))
+                            </p>
+                            <div class="small mb-3">
+                                @if (!string.IsNullOrWhiteSpace(perf.VenueName))
+                                {
+                                    <span>@perf.VenueName (@perf.VenueCity)</span>
+                                }
+                                else
+                                {
+                                    <span>Online Broadcast</span>
+                                }
+                            </div>
+                            <a asp-controller="Performances" asp-action="Details" asp-route-id="@perf.Id" class="btn btn-sm btn-danger">
+                                Join Event
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </section>
+}
+
+<section class="mb-5">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h4 mb-0">Upcoming Performances</h2>
+        <a asp-controller="Performances" asp-action="Index" class="btn btn-sm btn-outline-primary">
+            Full Schedule
+        </a>
+    </div>
+
+    @if (Model.UpcomingPerformances.Count == 0)
+    {
+        <p class="text-muted">No upcoming performances scheduled right now.</p>
+    }
+    else
+    {
+        <div class="row g-3">
+            @foreach (var perf in Model.UpcomingPerformances)
+            {
+                <div class="col-md-4">
+                    <div class="card h-100">
+                        <div class="card-body d-flex flex-column">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <span class="badge bg-info text-dark">@perf.Status</span>
+                                <span class="badge bg-light text-dark border">@perf.Format</span>
+                            </div>
+                            <h5 class="card-title">
+                                <a asp-controller="Performances" asp-action="Details" asp-route-id="@perf.Id" class="text-decoration-none">
+                                    @perf.Title
+                                </a>
+                            </h5>
+                            <p class="small text-muted mb-2">
+                                @string.Join(", ", perf.Artists.Select(a => a.Name))
+                            </p>
+                            <div class="small text-muted mt-auto">
+                                <div>
+                                    <span class="utc-datetime" data-utc="@perf.StartTimeUtc.ToString("O")">
+                                        @perf.StartTimeUtc.ToString("yyyy-MM-dd HH:mm") UTC
+                                    </span>
+                                </div>
+                                <div>
+                                    @(!string.IsNullOrWhiteSpace(perf.VenueName) ? $"{perf.VenueName}, {perf.VenueCity}" : "Online Stream")
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</section>
+
+<section class="mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h4 mb-0">Latest Archived Recordings</h2>
+        <a asp-controller="Performances" asp-action="Index" asp-route-hasRecordings="true" class="btn btn-sm btn-outline-secondary">
+            Performances with Recordings
+        </a>
+    </div>
+
+    @if (Model.RecentRecordings.Count == 0)
+    {
+        <p class="text-muted">No recordings have been published yet.</p>
+    }
+    else
+    {
+        <div class="row g-3">
+            @foreach (var rec in Model.RecentRecordings)
+            {
+                <div class="col-md-6">
+                    <div class="card h-100">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <h5 class="card-title mb-0">@rec.Title</h5>
+                                <div class="d-flex gap-1 flex-shrink-0">
+                                    @if (rec.IsOfficial)
+                                    {
+                                        <span class="badge bg-primary">Official</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-light text-dark border">Fan</span>
+                                    }
+                                    <span class="badge bg-secondary">@rec.MediaType</span>
+                                </div>
+                            </div>
+                            <p class="small text-muted mb-2">
+                                Concert:
+                                <a asp-controller="Performances" asp-action="Details" asp-route-id="@rec.PerformanceId">
+                                    @rec.PerformanceTitle
+                                </a>
+                            </p>
+                            <p class="small text-muted mb-3">
+                                Uploaded by <strong>@rec.UploadedByUserName</strong> · @rec.FileSizeFormatted
+                            </p>
+                            <a asp-controller="Performances" asp-action="Details" asp-route-id="@rec.PerformanceId" class="btn btn-sm btn-outline-primary">
+                                Open Performance &amp; Play
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</section>

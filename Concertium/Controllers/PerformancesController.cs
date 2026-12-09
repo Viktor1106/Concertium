@@ -34,6 +34,8 @@ namespace Concertium.Controllers
         public async Task<IActionResult> Index(
             PerformanceStatus? statusFilter,
             PerformanceFormat? formatFilter,
+            string? timeFilter,
+            bool hasRecordings,
             string? searchQuery)
         {
             bool canModerate = CanModerate();
@@ -43,6 +45,7 @@ namespace Concertium.Controllers
                 .AsNoTracking()
                 .Include(p => p.Venue)
                 .Include(p => p.Artists)
+                .Include(p => p.Recordings)
                 .Include(p => p.OriginalPerformance)
                 .AsQueryable();
 
@@ -56,6 +59,31 @@ namespace Concertium.Controllers
             if (formatFilter.HasValue)
             {
                 query = query.Where(p => p.Format == formatFilter.Value);
+            }
+
+            if (hasRecordings)
+            {
+                query = query.Where(p => p.Recordings.Any(r => r.ModerationStatus == ModerationStatus.Approved));
+            }
+
+            if (!string.IsNullOrWhiteSpace(timeFilter))
+            {
+                DateTime todayStart = utcNow.Date;
+                DateTime monthStart = new DateTime(utcNow.Year, utcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+
+                query = timeFilter.Trim().ToLowerInvariant() switch
+                {
+                    "now" => query.Where(p =>
+                        p.StartTimeUtc <= utcNow &&
+                        (p.EndTimeUtc == null || p.EndTimeUtc >= utcNow)),
+                    "today" => query.Where(p =>
+                        p.StartTimeUtc >= todayStart &&
+                        p.StartTimeUtc < todayStart.AddDays(1)),
+                    "month" => query.Where(p =>
+                        p.StartTimeUtc >= monthStart &&
+                        p.StartTimeUtc < monthStart.AddMonths(1)),
+                    _ => query
+                };
             }
 
             if (!string.IsNullOrWhiteSpace(searchQuery))
@@ -86,6 +114,7 @@ namespace Concertium.Controllers
                         .OrderBy(a => a.Name)
                         .Select(a => new ArtistLinkViewModel { Id = a.Id, Name = a.Name })
                         .ToList(),
+                    RecordingsCount = p.Recordings.Count(r => r.ModerationStatus == ModerationStatus.Approved),
                     ModerationStatus = p.ModerationStatus,
                     OriginalPerformanceId = p.OriginalPerformanceId,
                     OriginalPerformanceTitle = p.OriginalPerformance?.Title
@@ -100,6 +129,8 @@ namespace Concertium.Controllers
                 Performances = items,
                 StatusFilter = statusFilter,
                 FormatFilter = formatFilter,
+                TimeFilter = timeFilter,
+                HasRecordings = hasRecordings,
                 SearchQuery = searchQuery,
                 IsMod = canModerate
             };
