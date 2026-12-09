@@ -145,6 +145,48 @@ namespace Concertium.Data.Migrations
                     b.ToTable("Artist", (string)null);
                 });
 
+            modelBuilder.Entity("Concertium.Models.ArtistClaim", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ArtistId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ClaimantUserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ReviewedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ReviewerNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("VerificationNote")
+                        .IsRequired()
+                        .HasMaxLength(1500)
+                        .HasColumnType("nvarchar(1500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ArtistId");
+
+                    b.HasIndex("ClaimantUserId");
+
+                    b.ToTable("ArtistClaims");
+                });
+
             modelBuilder.Entity("Concertium.Models.Performance", b =>
                 {
                     b.Property<int>("Id")
@@ -535,6 +577,25 @@ namespace Concertium.Data.Migrations
                     b.Navigation("OriginalArtist");
 
                     b.Navigation("UserProfile");
+                });
+
+            modelBuilder.Entity("Concertium.Models.ArtistClaim", b =>
+                {
+                    b.HasOne("Concertium.Models.Artist", "Artist")
+                        .WithMany()
+                        .HasForeignKey("ArtistId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Concertium.Data.ApplicationUser", "ClaimantUser")
+                        .WithMany()
+                        .HasForeignKey("ClaimantUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Artist");
+
+                    b.Navigation("ClaimantUser");
                 });
 
             modelBuilder.Entity("Concertium.Models.Performance", b =>

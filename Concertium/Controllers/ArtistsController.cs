@@ -130,9 +130,7 @@ public class ArtistsController : Controller
             IsArtistOwner = IsArtistOwner(artist),
             IsMod = canModerate,
             ModerationStatus = canModerate ? artist.ModerationStatus : null,
-            LinkedUserName = canModerate && artist.UserProfile != null
-                ? $"{artist.UserProfile.UserName} ({artist.UserProfile.Email})"
-                : null,
+            LinkedUserName = artist.UserProfile?.UserName,
             Performances = performances
         };
 

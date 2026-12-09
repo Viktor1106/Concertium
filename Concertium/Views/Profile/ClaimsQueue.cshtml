@@ -1,0 +1,97 @@
+﻿@using Concertium.Models
+@model IEnumerable<Concertium.ViewModels.Profile.ArtistClaimItemViewModel>
+
+@{
+    ViewData["Title"] = "Artist Ownership Claims";
+    var statusFilter = ViewBag.StatusFilter as ModerationStatus?;
+}
+
+<h1>Artist Ownership Claims</h1>
+
+@if (TempData["StatusMessage"] != null)
+{
+    <div class="alert alert-info alert-dismissible fade show" role="alert">
+        @TempData["StatusMessage"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+<form method="get" asp-action="ClaimsQueue" class="row g-2 mb-4">
+    <div class="col-md-3">
+        <select name="statusFilter" class="form-select">
+            <option value="">All Statuses</option>
+            @foreach (ModerationStatus status in Enum.GetValues(typeof(ModerationStatus)))
+            {
+                <option value="@status" selected="@(statusFilter == status)">@status</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-outline-primary">Filter</button>
+        <a asp-action="ClaimsQueue" class="btn btn-outline-secondary">Reset</a>
+    </div>
+</form>
+
+<table class="table align-middle">
+    <thead>
+        <tr>
+            <th>Artist</th>
+            <th>Claimant</th>
+            <th>Verification Details</th>
+            <th>Status</th>
+            <th>Action</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var item in Model)
+        {
+            <tr>
+                <td>
+                    <a asp-controller="Artists" asp-action="Details" asp-route-id="@item.ArtistId" class="fw-semibold">
+                        @item.ArtistName
+                    </a>
+                </td>
+                <td>
+                    <div>@item.ClaimantUserName</div>
+                    <small class="text-muted">@item.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm") UTC</small>
+                </td>
+                <td>
+                    <div class="small">@item.VerificationNote</div>
+                    @if (!string.IsNullOrWhiteSpace(item.ReviewerNote))
+                    {
+                        <div class="small text-muted mt-1">
+                            <strong>Reviewer note:</strong> @item.ReviewerNote
+                        </div>
+                    }
+                </td>
+                <td>
+                    <span class="badge @(item.Status == ModerationStatus.Approved ? "bg-success" : item.Status == ModerationStatus.Pending ? "bg-warning text-dark" : "bg-danger")">
+                        @item.Status
+                    </span>
+                </td>
+                <td>
+                    @if (item.Status == ModerationStatus.Pending)
+                    {
+                        <form asp-action="ReviewClaim" method="post" class="d-flex flex-column gap-1">
+                            <input type="hidden" name="id" value="@item.Id" />
+                            <input type="hidden" name="statusFilter" value="@statusFilter" />
+                            <input type="text" name="reviewerNote" class="form-control form-control-sm" placeholder="Optional note..." />
+                            <div class="d-flex gap-1">
+                                <button type="submit" name="decision" value="@ModerationStatus.Approved" class="btn btn-sm btn-success">
+                                    Approve
+                                </button>
+                                <button type="submit" name="decision" value="@ModerationStatus.Rejected" class="btn btn-sm btn-danger">
+                                    Reject
+                                </button>
+                            </div>
+                        </form>
+                    }
+                    else
+                    {
+                        <span class="text-muted small">Reviewed</span>
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

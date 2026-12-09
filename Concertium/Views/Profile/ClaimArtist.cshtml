@@ -1,0 +1,38 @@
+﻿@model Concertium.ViewModels.Profile.CreateArtistClaimViewModel
+
+@{
+    ViewData["Title"] = "Claim Artist Profile";
+}
+
+<h1>Claim Artist Profile</h1>
+<p class="text-muted">Requesting ownership of <strong>@Model.ArtistName</strong></p>
+<hr />
+
+<div class="row">
+    <div class="col-md-6">
+        <form asp-action="ClaimArtist" method="post">
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+            <input type="hidden" asp-for="ArtistId" />
+
+            <div class="mb-3">
+                <label asp-for="VerificationNote" class="form-label"></label>
+                <textarea asp-for="VerificationNote"
+                          class="form-control"
+                          rows="4"
+                          placeholder="Share official Bandcamp, YouTube, Instagram, or management contact details so a moderator can verify your identity..."></textarea>
+                <span asp-validation-for="VerificationNote" class="text-danger"></span>
+            </div>
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Submit Claim</button>
+                <a asp-controller="Artists" asp-action="Details" asp-route-id="@Model.ArtistId" class="btn btn-outline-secondary">
+                    Cancel
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

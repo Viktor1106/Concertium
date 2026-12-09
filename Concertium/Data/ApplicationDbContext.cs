@@ -91,6 +91,19 @@ namespace Concertium.Data
                     .HasForeignKey(r => r.ResolvedByUserId)
                     .OnDelete(DeleteBehavior.NoAction);
             });
+
+            builder.Entity<ArtistClaim>(entity =>
+            {
+                entity.HasOne(c => c.Artist)
+                    .WithMany()
+                    .HasForeignKey(c => c.ArtistId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(c => c.ClaimantUser)
+                    .WithMany()
+                    .HasForeignKey(c => c.ClaimantUserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
         }
 
         public DbSet<Artist> Artists { get; set; }
@@ -98,5 +111,6 @@ namespace Concertium.Data
         public DbSet<Performance> Performances { get; set; }
         public DbSet<PerformanceRecording> PerformanceRecordings { get; set; }
         public DbSet<Report> Reports { get; set; }
+        public DbSet<ArtistClaim> ArtistClaims { get; set; }
     }
 }

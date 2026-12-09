@@ -67,6 +67,15 @@
             Report Issue
         </a>
     }
+    @if (User.Identity?.IsAuthenticated == true && !Model.IsArtistOwner && string.IsNullOrEmpty(Model.LinkedUserName))
+    {
+        <a asp-controller="Profile"
+           asp-action="ClaimArtist"
+           asp-route-id="@Model.Id"
+           class="btn btn-outline-primary">
+            Claim Artist Profile
+        </a>
+    }
     <a asp-action="Index" class="btn btn-outline-secondary">Back to List</a>
 </div>
 
