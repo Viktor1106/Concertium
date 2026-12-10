@@ -1,3 +1,4 @@
 <Solution>
+  <Project Path="Concertium.Tests/Concertium.Tests.csproj" Id="30dda27a-75f1-4c09-837f-a9173cbe6608" />
   <Project Path="Concertium/Concertium.csproj" />
 </Solution>
