@@ -24,6 +24,7 @@ namespace Concertium.Controllers
 
             var approvedPerformances = await _context.Performances
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(p => p.Venue)
                 .Include(p => p.Artists)
                 .Include(p => p.Recordings)

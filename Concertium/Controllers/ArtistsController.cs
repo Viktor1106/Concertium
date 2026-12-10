@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 
+namespace Concertium.Controllers
+{
 public class ArtistsController : Controller
 {
     private readonly ApplicationDbContext _context;
@@ -555,4 +557,5 @@ public class ArtistsController : Controller
         var currentUserId = _userManager.GetUserId(User);
         return currentUserId != null && artist.UserProfile?.Id == currentUserId;
     }
+}
 }

@@ -75,7 +75,7 @@
                         <form asp-action="ReviewClaim" method="post" class="d-flex flex-column gap-1">
                             <input type="hidden" name="id" value="@item.Id" />
                             <input type="hidden" name="statusFilter" value="@statusFilter" />
-                            <input type="text" name="reviewerNote" class="form-control form-control-sm" placeholder="Optional note..." />
+                            <input type="text" name="reviewerNote" class="form-control form-control-sm" aria-label="Reviewer note for claim @item.Id" placeholder="Optional note..." />
                             <div class="d-flex gap-1">
                                 <button type="submit" name="decision" value="@ModerationStatus.Approved" class="btn btn-sm btn-success">
                                     Approve

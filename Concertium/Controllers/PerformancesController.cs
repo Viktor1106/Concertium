@@ -43,6 +43,7 @@ namespace Concertium.Controllers
 
             var query = _context.Performances
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(p => p.Venue)
                 .Include(p => p.Artists)
                 .Include(p => p.Recordings)
@@ -148,6 +149,7 @@ namespace Concertium.Controllers
 
             // Tracked query so SyncPerformanceWithYouTubeAsync can persist updated broadcast timestamps
             var performance = await _context.Performances
+                .AsSplitQuery()
                 .Include(p => p.Venue)
                 .Include(p => p.Artists)
                     .ThenInclude(a => a.UserProfile)
@@ -541,6 +543,7 @@ namespace Concertium.Controllers
         public async Task<IActionResult> DeleteConfirmed(int id)
         {
             var performance = await _context.Performances
+                .AsSplitQuery()
                 .Include(p => p.Artists)
                 .Include(p => p.Recordings)
                 .FirstOrDefaultAsync(p => p.Id == id);

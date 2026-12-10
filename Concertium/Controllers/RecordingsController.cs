@@ -203,6 +203,7 @@ namespace Concertium.Controllers
         public async Task<IActionResult> Delete(int id, string? returnUrl)
         {
             var recording = await _context.PerformanceRecordings
+                .AsSplitQuery()
                 .Include(r => r.Performance!)
                     .ThenInclude(p => p.Artists)
                         .ThenInclude(a => a.UserProfile)
@@ -239,6 +240,7 @@ namespace Concertium.Controllers
         {
             return await _context.Performances
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(p => p.Artists)
                     .ThenInclude(a => a.UserProfile)
                 .FirstOrDefaultAsync(p =>
