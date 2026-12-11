@@ -127,6 +127,10 @@
                     <span class="badge @(item.Status == PerformanceStatus.Live ? "bg-danger" : item.Status == PerformanceStatus.Upcoming ? "bg-info text-dark" : "bg-secondary")">
                         @item.Status
                     </span>
+                    @if (item.RecordingsCount > 0)
+                    {
+                        <span class="badge bg-info text-dark">@item.RecordingsCount rec.</span>
+                    }
                 </td>
                 @if (Model.IsMod)
                 {
@@ -139,10 +143,6 @@
                             <small class="text-muted d-block">Edit for: @item.OriginalPerformanceTitle</small>
                         }
                     </td>
-                }
-                @if (item.RecordingsCount > 0)
-                {
-                    <span class="badge bg-info text-dark">@item.RecordingsCount rec.</span>
                 }
                 <td>
                     @if (User.Identity?.IsAuthenticated == true)

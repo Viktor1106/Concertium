@@ -555,7 +555,7 @@ public class ArtistsController : Controller
     private bool IsArtistOwner(Artist artist)
     {
         var currentUserId = _userManager.GetUserId(User);
-        return currentUserId != null && artist.UserProfile?.Id == currentUserId;
+        return currentUserId != null && artist.UserProfileId == currentUserId;
     }
 }
 }

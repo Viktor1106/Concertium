@@ -356,6 +356,7 @@ namespace Concertium.Controllers
                 UploadedAtUtc = r.UploadedAtUtc,
                 UploadedByUserName = r.UploadedByUser?.UserName ?? "Community Member",
                 ModerationStatus = r.ModerationStatus,
+                IsOfficial = r.IsOfficial,
                 CanModerate = canModerate,
                 CanDelete = canDelete
             };

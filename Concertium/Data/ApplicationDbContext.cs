@@ -15,7 +15,13 @@ namespace Concertium.Data
         {
             base.OnModelCreating(builder);
 
-            builder.Entity<Artist>().ToTable(nameof(Artist));
+            builder.Entity<Artist>(entity =>
+            {
+                entity.ToTable(nameof(Artist));
+                entity.HasOne(a => a.UserProfile)
+                    .WithMany()
+                    .HasForeignKey(a => a.UserProfileId);
+            });
 
             builder.Entity<ApplicationUser>()
                 .HasIndex(b => b.Email)

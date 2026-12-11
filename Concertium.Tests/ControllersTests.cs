@@ -151,6 +151,25 @@ namespace Concertium.Tests
         }
 
         [Fact]
+        public void MapToItemViewModel_PreservesOfficialFlag()
+        {
+            var recording = new PerformanceRecording
+            {
+                Id = 1,
+                Title = "Official Soundboard",
+                MediaType = RecordingMediaType.Audio,
+                FilePath = "/uploads/recordings/test.mp3",
+                OriginalFileName = "test.mp3",
+                ContentType = "audio/mpeg",
+                IsOfficial = true
+            };
+
+            var item = RecordingsController.MapToItemViewModel(recording, canModerate: false, canDelete: false);
+
+            Assert.True(item.IsOfficial);
+        }
+
+        [Fact]
         public async Task HomeIndex_ReturnsApprovedStatsAndSections()
         {
             await using var context = CreateSeededContext();
