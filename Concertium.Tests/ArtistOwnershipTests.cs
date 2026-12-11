@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Concertium.Controllers;
 using Concertium.Data;
 using Concertium.Models;
+using Concertium.Services;
 using Concertium.ViewModels.Artists;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -54,7 +55,7 @@ namespace Concertium.Tests
                 null!,
                 NullLogger<UserManager<ApplicationUser>>.Instance);
 
-            var controller = new ArtistsController(context, userManager, null!);
+            var controller = new ArtistsController(context, userManager, null!, new ModerationService(context));
             var identity = new ClaimsIdentity(
                 new[] { new Claim(ClaimTypes.NameIdentifier, "owner-user-id") },
                 "TestAuth");

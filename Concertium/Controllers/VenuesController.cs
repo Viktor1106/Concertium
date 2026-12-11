@@ -1,6 +1,7 @@
 ﻿using Concertium.Data;
 using Concertium.Helpers;
 using Concertium.Models;
+using Concertium.Services;
 using Concertium.ViewModels.Performances;
 using Concertium.ViewModels.Venues;
 using Microsoft.AspNetCore.Authorization;
@@ -12,10 +13,17 @@ namespace Concertium.Controllers
     public class VenuesController : Controller
     {
         private readonly ApplicationDbContext _context;
+        private readonly ICatalogService _catalogService;
+        private readonly IModerationService _moderationService;
 
-        public VenuesController(ApplicationDbContext context)
+        public VenuesController(
+            ApplicationDbContext context,
+            ICatalogService catalogService,
+            IModerationService moderationService)
         {
             _context = context;
+            _catalogService = catalogService;
+            _moderationService = moderationService;
         }
 
         private bool CanModerate() => User.IsInRole("Admin") || User.IsInRole("Moderator");
@@ -142,119 +150,13 @@ namespace Concertium.Controllers
             string? timeFilter = null,
             bool hasRecordings = false)
         {
-            DateTime utcNow = DateTime.UtcNow;
-            DateTime todayStart = utcNow.Date;
-            DateTime monthStart = new DateTime(utcNow.Year, utcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+            var mapData = await _catalogService.GetVenueMapDataAsync(
+                searchQuery,
+                formatFilter,
+                timeFilter,
+                hasRecordings);
 
-            bool hasPerfFilters = formatFilter.HasValue || !string.IsNullOrWhiteSpace(timeFilter) || hasRecordings;
-            string? term = string.IsNullOrWhiteSpace(searchQuery) ? null : searchQuery.Trim();
-
-            var rawVenues = await _context.Venues
-                .AsNoTracking()
-                .Where(v => v.ModerationStatus == ModerationStatus.Approved && v.OriginalVenueId == null)
-                .Select(v => new
-                {
-                    v.Id,
-                    v.Name,
-                    v.City,
-                    v.Address,
-                    v.Latitude,
-                    v.Longitude,
-                    Performances = v.Performances
-                        .Where(p => p.ModerationStatus == ModerationStatus.Approved && p.OriginalPerformanceId == null)
-                        .Select(p => new
-                        {
-                            p.Id,
-                            p.Title,
-                            p.Format,
-                            p.StartTimeUtc,
-                            p.EndTimeUtc,
-                            ArtistNames = p.Artists.Select(a => a.Name).ToList(),
-                            HasApprovedRecordings = p.Recordings.Any(r => r.ModerationStatus == ModerationStatus.Approved)
-                        })
-                        .ToList()
-                })
-                .ToListAsync();
-
-            var result = rawVenues
-                .Select(v =>
-                {
-                    var perfs = v.Performances.AsEnumerable();
-
-                    if (formatFilter.HasValue)
-                    {
-                        perfs = perfs.Where(p => p.Format == formatFilter.Value);
-                    }
-
-                    if (hasRecordings)
-                    {
-                        perfs = perfs.Where(p => p.HasApprovedRecordings);
-                    }
-
-                    if (!string.IsNullOrWhiteSpace(timeFilter))
-                    {
-                        perfs = timeFilter.Trim().ToLowerInvariant() switch
-                        {
-                            "now" => perfs.Where(p => p.StartTimeUtc <= utcNow && (p.EndTimeUtc == null || p.EndTimeUtc >= utcNow)),
-                            "today" => perfs.Where(p => p.StartTimeUtc >= todayStart && p.StartTimeUtc < todayStart.AddDays(1)),
-                            "month" => perfs.Where(p => p.StartTimeUtc >= monthStart && p.StartTimeUtc < monthStart.AddMonths(1)),
-                            _ => perfs
-                        };
-                    }
-
-                    bool venueMatchesText = term == null ||
-                        v.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                        v.City.Contains(term, StringComparison.OrdinalIgnoreCase);
-
-                    if (term != null && !venueMatchesText)
-                    {
-                        perfs = perfs.Where(p =>
-                            p.Title.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                            p.ArtistNames.Any(a => a.Contains(term, StringComparison.OrdinalIgnoreCase)));
-                    }
-
-                    var matchingPerformances = perfs
-                        .OrderByDescending(p => p.StartTimeUtc)
-                        .Take(4)
-                        .Select(p => new
-                        {
-                            id = p.Id,
-                            title = p.Title,
-                            format = p.Format.ToString(),
-                            startDate = p.StartTimeUtc.ToString("yyyy-MM-dd"),
-                            status = PerformanceStatusHelper.GetStatus(p.StartTimeUtc, p.EndTimeUtc, utcNow).ToString()
-                        })
-                        .ToList();
-
-                    bool includeVenue = hasPerfFilters
-                        ? matchingPerformances.Count > 0
-                        : (venueMatchesText || matchingPerformances.Count > 0);
-
-                    return new
-                    {
-                        id = v.Id,
-                        name = v.Name,
-                        city = v.City,
-                        address = v.Address,
-                        latitude = v.Latitude,
-                        longitude = v.Longitude,
-                        includeVenue,
-                        performances = matchingPerformances
-                    };
-                })
-                .Where(v => v.includeVenue)
-                .Select(v => new
-                {
-                    v.id,
-                    v.name,
-                    v.city,
-                    v.address,
-                    v.latitude,
-                    v.longitude,
-                    v.performances
-                });
-
-            return Json(result);
+            return Json(mapData);
         }
 
         // GET: /Venues/Create
@@ -437,11 +339,16 @@ namespace Concertium.Controllers
                 return View(nameof(Edit), model);
             }
 
-            ApplySuggestedChangesToOriginal(suggestion.OriginalVenue, model);
-            _context.Venues.Remove(suggestion);
-            await _context.SaveChangesAsync();
+            string venueName = await _moderationService.ApplyVenueEditAsync(
+                suggestion,
+                model.Name,
+                model.City,
+                model.Address,
+                model.Description,
+                model.Latitude,
+                model.Longitude);
 
-            TempData["StatusMessage"] = $"Changes applied to '{suggestion.OriginalVenue.Name}' and suggestion removed.";
+            TempData["StatusMessage"] = $"Changes applied to '{venueName}' and suggestion removed.";
             return RedirectToAction(nameof(Index));
         }
 
@@ -460,8 +367,7 @@ namespace Concertium.Controllers
                 return NotFound();
             }
 
-            _context.Venues.Remove(suggestion);
-            await _context.SaveChangesAsync();
+            await _moderationService.RejectVenueEditAsync(suggestion);
 
             TempData["StatusMessage"] = "Edit suggestion rejected and deleted.";
             return RedirectToAction(nameof(Index));
@@ -545,16 +451,6 @@ namespace Concertium.Controllers
             venue.Latitude = model.Latitude;
             venue.Longitude = model.Longitude;
             venue.ModerationStatus = model.ModerationStatus;
-        }
-
-        private static void ApplySuggestedChangesToOriginal(Venue originalVenue, EditVenueViewModel model)
-        {
-            originalVenue.Name = model.Name;
-            originalVenue.City = model.City;
-            originalVenue.Address = model.Address;
-            originalVenue.Description = model.Description;
-            originalVenue.Latitude = model.Latitude;
-            originalVenue.Longitude = model.Longitude;
         }
 
         private void CreatePendingEditSuggestion(int originalVenueId, EditVenueViewModel model)

@@ -192,7 +192,12 @@ namespace Concertium.Tests
         public async Task PerformancesIndex_FiltersByRecordingsAndSearchQuery()
         {
             await using var context = CreateSeededContext();
-            var controller = AttachUser(new PerformancesController(context, null!, new DummyYouTubeService()));
+            var controller = AttachUser(new PerformancesController(
+                context,
+                null!,
+                new CatalogService(context),
+                new MediaService(context, new DummyYouTubeService()),
+                new ModerationService(context)));
 
             var result = await controller.Index(
                 statusFilter: null,
@@ -213,7 +218,12 @@ namespace Concertium.Tests
         {
             await using var context = CreateSeededContext();
             var controller = AttachUser(
-                new PerformancesController(context, null!, new DummyYouTubeService()),
+                new PerformancesController(
+                    context,
+                    null!,
+                    new CatalogService(context),
+                    new MediaService(context, new DummyYouTubeService()),
+                    new ModerationService(context)),
                 "Moderator");
 
             var result = await controller.Index(
@@ -233,7 +243,7 @@ namespace Concertium.Tests
         public async Task VenuesGetMapData_FiltersVenuesWithRecordedPerformances()
         {
             await using var context = CreateSeededContext();
-            var controller = AttachUser(new VenuesController(context));
+            var controller = AttachUser(new VenuesController(context, new CatalogService(context), new ModerationService(context)));
 
             var result = await controller.GetMapData(
                 searchQuery: null,
@@ -250,7 +260,7 @@ namespace Concertium.Tests
         public async Task ModerationIndex_CountsPendingItemsAcrossQueues()
         {
             await using var context = CreateSeededContext();
-            var controller = AttachUser(new ModerationController(context), "Admin");
+            var controller = AttachUser(new ModerationController(new ModerationService(context)), "Admin");
 
             var result = await controller.Index();
 

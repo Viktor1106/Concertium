@@ -1,6 +1,7 @@
 using Concertium.Data;
 using Concertium.Helpers;
 using Concertium.Models;
+using Concertium.Services;
 using Concertium.ViewModels.Artists;
 using Concertium.ViewModels.Performances;
 using Microsoft.AspNetCore.Authorization;
@@ -16,14 +17,18 @@ public class ArtistsController : Controller
     private readonly ApplicationDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IAuthorizationService _authorizationService;
+    private readonly IModerationService _moderationService;
 
-    public ArtistsController(ApplicationDbContext context,
+    public ArtistsController(
+        ApplicationDbContext context,
         UserManager<ApplicationUser> userManager,
-        IAuthorizationService authorizationService)
+        IAuthorizationService authorizationService,
+        IModerationService moderationService)
     {
         _context = context;
         _userManager = userManager;
         _authorizationService = authorizationService;
+        _moderationService = moderationService;
     }
 
     private bool CanModerate() => User.IsInRole("Admin") || User.IsInRole("Moderator");
@@ -440,14 +445,9 @@ public class ArtistsController : Controller
             return View("Edit", model);
         }
 
-        // Update the original artist and delete the suggestion record
-        suggestion.OriginalArtist.Name = model.Name;
-        suggestion.OriginalArtist.Bio = model.Bio ?? string.Empty;
+        string artistName = await _moderationService.ApplyArtistEditAsync(suggestion, model.Name, model.Bio);
 
-        _context.Artists.Remove(suggestion);
-        await _context.SaveChangesAsync();
-
-        TempData["StatusMessage"] = $"Changes applied to '{suggestion.OriginalArtist.Name}' and suggestion removed.";
+        TempData["StatusMessage"] = $"Changes applied to '{artistName}' and suggestion removed.";
         return RedirectToAction(nameof(Index));
     }
 
@@ -465,8 +465,7 @@ public class ArtistsController : Controller
             return NotFound();
         }
 
-        _context.Artists.Remove(suggestion);
-        await _context.SaveChangesAsync();
+        await _moderationService.RejectArtistEditAsync(suggestion);
 
         TempData["StatusMessage"] = "Edit suggestion rejected and deleted.";
         return RedirectToAction(nameof(Index));

@@ -16,16 +16,22 @@ namespace Concertium.Controllers
     {
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
-        private readonly IYouTubeBroadcastService _youTubeService;
+        private readonly ICatalogService _catalogService;
+        private readonly IMediaService _mediaService;
+        private readonly IModerationService _moderationService;
 
         public PerformancesController(
             ApplicationDbContext context,
             UserManager<ApplicationUser> userManager,
-            IYouTubeBroadcastService youTubeService)
+            ICatalogService catalogService,
+            IMediaService mediaService,
+            IModerationService moderationService)
         {
             _context = context;
             _userManager = userManager;
-            _youTubeService = youTubeService;
+            _catalogService = catalogService;
+            _mediaService = mediaService;
+            _moderationService = moderationService;
         }
 
         private bool CanModerate() => User.IsInRole("Admin") || User.IsInRole("Moderator");
@@ -41,62 +47,14 @@ namespace Concertium.Controllers
             bool canModerate = CanModerate();
             DateTime utcNow = DateTime.UtcNow;
 
-            var query = _context.Performances
-                .AsNoTracking()
-                .AsSplitQuery()
-                .Include(p => p.Venue)
-                .Include(p => p.Artists)
-                .Include(p => p.Recordings)
-                .Include(p => p.OriginalPerformance)
-                .AsQueryable();
-
-            if (!canModerate)
-            {
-                query = query.Where(p =>
-                    p.ModerationStatus == ModerationStatus.Approved &&
-                    p.OriginalPerformanceId == null);
-            }
-
-            if (formatFilter.HasValue)
-            {
-                query = query.Where(p => p.Format == formatFilter.Value);
-            }
-
-            if (hasRecordings)
-            {
-                query = query.Where(p => p.Recordings.Any(r => r.ModerationStatus == ModerationStatus.Approved));
-            }
-
-            if (!string.IsNullOrWhiteSpace(timeFilter))
-            {
-                DateTime todayStart = utcNow.Date;
-                DateTime monthStart = new DateTime(utcNow.Year, utcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-
-                query = timeFilter.Trim().ToLowerInvariant() switch
-                {
-                    "now" => query.Where(p =>
-                        p.StartTimeUtc <= utcNow &&
-                        (p.EndTimeUtc == null || p.EndTimeUtc >= utcNow)),
-                    "today" => query.Where(p =>
-                        p.StartTimeUtc >= todayStart &&
-                        p.StartTimeUtc < todayStart.AddDays(1)),
-                    "month" => query.Where(p =>
-                        p.StartTimeUtc >= monthStart &&
-                        p.StartTimeUtc < monthStart.AddMonths(1)),
-                    _ => query
-                };
-            }
-
-            if (!string.IsNullOrWhiteSpace(searchQuery))
-            {
-                string term = searchQuery.Trim();
-                query = query.Where(p =>
-                    p.Title.Contains(term) ||
-                    p.Artists.Any(a => a.Name.Contains(term)) ||
-                    (p.Venue != null && (p.Venue.Name.Contains(term) || p.Venue.City.Contains(term))));
-            }
-
-            var rawPerformances = await query.ToListAsync();
+            var rawPerformances = await _catalogService.GetPerformancesAsync(
+                statusFilter,
+                formatFilter,
+                timeFilter,
+                hasRecordings,
+                searchQuery,
+                canModerate,
+                utcNow);
 
             var items = rawPerformances
                 .Select(p => new PerformanceListItemViewModel
@@ -120,7 +78,6 @@ namespace Concertium.Controllers
                     OriginalPerformanceId = p.OriginalPerformanceId,
                     OriginalPerformanceTitle = p.OriginalPerformance?.Title
                 })
-                .Where(item => !statusFilter.HasValue || item.Status == statusFilter.Value)
                 .OrderBy(item => item.Status == PerformanceStatus.Completed)
                 .ThenBy(item => item.Status == PerformanceStatus.Completed ? -item.StartTimeUtc.Ticks : item.StartTimeUtc.Ticks)
                 .ToList();
@@ -479,12 +436,19 @@ namespace Concertium.Controllers
                 return View(nameof(Edit), model);
             }
 
-            ApplySuggestedChangesToOriginal(suggestion.OriginalPerformance, model, selectedArtists);
-            suggestion.Artists.Clear();
-            _context.Performances.Remove(suggestion);
-            await _context.SaveChangesAsync();
+            string performanceTitle = await _moderationService.ApplyPerformanceEditAsync(
+                suggestion,
+                new PerformanceEditProposal(
+                    model.Title,
+                    model.Description,
+                    model.Format,
+                    model.StartTimeUtc,
+                    model.EndTimeUtc,
+                    model.VenueId,
+                    model.StreamUrl,
+                    selectedArtists));
 
-            TempData["StatusMessage"] = $"Changes applied to '{suggestion.OriginalPerformance.Title}' and suggestion removed.";
+            TempData["StatusMessage"] = $"Changes applied to '{performanceTitle}' and suggestion removed.";
             return RedirectToAction(nameof(Index));
         }
 
@@ -504,9 +468,7 @@ namespace Concertium.Controllers
                 return NotFound();
             }
 
-            suggestion.Artists.Clear();
-            _context.Performances.Remove(suggestion);
-            await _context.SaveChangesAsync();
+            await _moderationService.RejectPerformanceEditAsync(suggestion);
 
             TempData["StatusMessage"] = "Edit suggestion rejected and deleted.";
             return RedirectToAction(nameof(Index));
@@ -625,7 +587,7 @@ namespace Concertium.Controllers
                 return null;
             }
 
-            var info = await _youTubeService.GetBroadcastInfoAsync(streamUrl);
+            var info = await _mediaService.GetBroadcastInfoAsync(streamUrl);
             if (info != null && !info.Exists)
             {
                 ModelState.AddModelError(fieldName, "The specified YouTube video or livestream was not found.");
@@ -647,7 +609,7 @@ namespace Concertium.Controllers
                 return;
             }
 
-            var info = await _youTubeService.GetBroadcastInfoAsync(performance.StreamUrl);
+            var info = await _mediaService.GetBroadcastInfoAsync(performance.StreamUrl);
             if (info is not { Exists: true })
             {
                 return;
@@ -832,24 +794,6 @@ namespace Concertium.Controllers
             }
 
             SyncArtists(performance.Artists, selectedArtists);
-        }
-
-        private static void ApplySuggestedChangesToOriginal(
-            Performance original,
-            EditPerformanceViewModel model,
-            List<Artist> selectedArtists)
-        {
-            original.Title = model.Title;
-            original.Description = model.Description;
-            original.Format = model.Format;
-            original.StartTimeUtc = DateTime.SpecifyKind(model.StartTimeUtc, DateTimeKind.Utc);
-            original.EndTimeUtc = model.EndTimeUtc.HasValue
-                ? DateTime.SpecifyKind(model.EndTimeUtc.Value, DateTimeKind.Utc)
-                : null;
-            original.VenueId = model.VenueId;
-            original.StreamUrl = model.StreamUrl;
-
-            SyncArtists(original.Artists, selectedArtists);
         }
 
         private void CreatePendingEditSuggestion(

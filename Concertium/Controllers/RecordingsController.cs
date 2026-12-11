@@ -1,6 +1,7 @@
 ﻿using Concertium.Data;
 using Concertium.Helpers;
 using Concertium.Models;
+using Concertium.Services;
 using Concertium.ViewModels.Recordings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -29,16 +30,16 @@ namespace Concertium.Controllers
                 [".flac"] = (RecordingMediaType.Audio, "audio/flac")
             };
 
-        private readonly ApplicationDbContext _context;
+        private readonly IMediaService _mediaService;
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly IWebHostEnvironment _environment;
 
         public RecordingsController(
-            ApplicationDbContext context,
+            IMediaService mediaService,
             UserManager<ApplicationUser> userManager,
             IWebHostEnvironment environment)
         {
-            _context = context;
+            _mediaService = mediaService;
             _userManager = userManager;
             _environment = environment;
         }
@@ -50,21 +51,7 @@ namespace Concertium.Controllers
         [Authorize(Roles = "Admin,Moderator")]
         public async Task<IActionResult> Index(ModerationStatus? statusFilter)
         {
-            var query = _context.PerformanceRecordings
-                .AsNoTracking()
-                .Include(r => r.Performance)
-                .Include(r => r.UploadedByUser)
-                .AsQueryable();
-
-            if (statusFilter.HasValue)
-            {
-                query = query.Where(r => r.ModerationStatus == statusFilter.Value);
-            }
-
-            var records = await query
-                .OrderBy(r => r.ModerationStatus == ModerationStatus.Pending ? 0 : 1)
-                .ThenByDescending(r => r.UploadedAtUtc)
-                .ToListAsync();
+            var records = await _mediaService.GetModerationQueueAsync(statusFilter);
 
             var vm = new ModerationRecordingsViewModel
             {
@@ -79,7 +66,7 @@ namespace Concertium.Controllers
         [HttpGet]
         public async Task<IActionResult> Upload(int performanceId)
         {
-            var performance = await LoadApprovedPerformanceAsync(performanceId);
+            var performance = await _mediaService.GetApprovedPerformanceAsync(performanceId);
             if (performance == null)
             {
                 return NotFound();
@@ -116,7 +103,7 @@ namespace Concertium.Controllers
         [RequestFormLimits(MultipartBodyLengthLimit = TransportLimitBytes)]
         public async Task<IActionResult> Upload(UploadRecordingViewModel model)
         {
-            var performance = await LoadApprovedPerformanceAsync(model.PerformanceId);
+            var performance = await _mediaService.GetApprovedPerformanceAsync(model.PerformanceId);
             if (performance == null)
             {
                 return NotFound();
@@ -168,8 +155,7 @@ namespace Concertium.Controllers
                 IsOfficial = isOfficial
             };
 
-            _context.PerformanceRecordings.Add(recording);
-            await _context.SaveChangesAsync();
+            await _mediaService.SaveRecordingAsync(recording);
 
             TempData["StatusMessage"] = status == ModerationStatus.Approved
                 ? "Recording uploaded and published."
@@ -184,14 +170,11 @@ namespace Concertium.Controllers
         [Authorize(Roles = "Admin,Moderator")]
         public async Task<IActionResult> Approve(int id, string? returnUrl)
         {
-            var recording = await _context.PerformanceRecordings.FindAsync(id);
+            var recording = await _mediaService.ApproveRecordingAsync(id);
             if (recording == null)
             {
                 return NotFound();
             }
-
-            recording.ModerationStatus = ModerationStatus.Approved;
-            await _context.SaveChangesAsync();
 
             TempData["StatusMessage"] = $"Recording '{recording.Title}' approved.";
             return RedirectToLocalOrDefault(returnUrl, recording.PerformanceId);
@@ -202,12 +185,7 @@ namespace Concertium.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Delete(int id, string? returnUrl)
         {
-            var recording = await _context.PerformanceRecordings
-                .AsSplitQuery()
-                .Include(r => r.Performance!)
-                    .ThenInclude(p => p.Artists)
-                        .ThenInclude(a => a.UserProfile)
-                .FirstOrDefaultAsync(r => r.Id == id);
+            var recording = await _mediaService.GetRecordingForDeletionAsync(id);
 
             if (recording == null)
             {
@@ -227,26 +205,12 @@ namespace Concertium.Controllers
             int performanceId = recording.PerformanceId;
             string relativePath = recording.FilePath;
 
-            _context.PerformanceRecordings.Remove(recording);
-            await _context.SaveChangesAsync();
+            await _mediaService.RemoveRecordingAsync(recording);
 
             DeletePhysicalFileIfExists(relativePath);
 
             TempData["StatusMessage"] = "Recording removed.";
             return RedirectToLocalOrDefault(returnUrl, performanceId);
-        }
-
-        private async Task<Performance?> LoadApprovedPerformanceAsync(int performanceId)
-        {
-            return await _context.Performances
-                .AsNoTracking()
-                .AsSplitQuery()
-                .Include(p => p.Artists)
-                    .ThenInclude(a => a.UserProfile)
-                .FirstOrDefaultAsync(p =>
-                    p.Id == performanceId &&
-                    p.OriginalPerformanceId == null &&
-                    p.ModerationStatus == ModerationStatus.Approved);
         }
 
         private bool IsPerformanceOwner(Performance performance)

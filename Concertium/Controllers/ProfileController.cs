@@ -1,6 +1,7 @@
 ﻿using Concertium.Data;
 using Concertium.Helpers;
 using Concertium.Models;
+using Concertium.Services;
 using Concertium.ViewModels.Profile;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -14,11 +15,16 @@ namespace Concertium.Controllers
     {
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
+        private readonly IModerationService _moderationService;
 
-        public ProfileController(ApplicationDbContext context, UserManager<ApplicationUser> userManager)
+        public ProfileController(
+            ApplicationDbContext context,
+            UserManager<ApplicationUser> userManager,
+            IModerationService moderationService)
         {
             _context = context;
             _userManager = userManager;
+            _moderationService = moderationService;
         }
 
         // GET: /Profile
@@ -292,46 +298,13 @@ namespace Concertium.Controllers
             string? reviewerNote,
             ModerationStatus? statusFilter)
         {
-            var claim = await _context.ArtistClaims
-                .Include(c => c.Artist!)
-                    .ThenInclude(a => a.UserProfile)
-                .Include(c => c.ClaimantUser)
-                .FirstOrDefaultAsync(c => c.Id == id);
-
-            if (claim == null || claim.Artist == null)
+            var result = await _moderationService.ReviewArtistClaimAsync(id, decision, reviewerNote);
+            if (result == null)
             {
                 return NotFound();
             }
 
-            claim.ReviewerNote = string.IsNullOrWhiteSpace(reviewerNote) ? null : reviewerNote.Trim();
-            claim.ReviewedAtUtc = DateTime.UtcNow;
-
-            if (decision == ModerationStatus.Approved)
-            {
-                claim.Status = ModerationStatus.Approved;
-                claim.Artist.UserProfile = claim.ClaimantUser;
-
-                // Automatically reject any competing pending claims for the same artist
-                var otherPendingClaims = await _context.ArtistClaims
-                    .Where(c => c.ArtistId == claim.ArtistId && c.Id != claim.Id && c.Status == ModerationStatus.Pending)
-                    .ToListAsync();
-
-                foreach (var other in otherPendingClaims)
-                {
-                    other.Status = ModerationStatus.Rejected;
-                    other.ReviewerNote = "Another ownership claim for this artist was approved.";
-                    other.ReviewedAtUtc = DateTime.UtcNow;
-                }
-
-                TempData["StatusMessage"] = $"Artist '{claim.Artist.Name}' is now linked to {claim.ClaimantUser?.UserName}.";
-            }
-            else
-            {
-                claim.Status = ModerationStatus.Rejected;
-                TempData["StatusMessage"] = $"Claim for '{claim.Artist.Name}' rejected.";
-            }
-
-            await _context.SaveChangesAsync();
+            TempData["StatusMessage"] = result.StatusMessage;
             return RedirectToAction(nameof(ClaimsQueue), new { statusFilter });
         }
     }

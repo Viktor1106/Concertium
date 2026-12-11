@@ -1,5 +1,6 @@
 ﻿using Concertium.Data;
 using Concertium.Models;
+using Concertium.Services;
 using Concertium.ViewModels.Reports;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -13,11 +14,16 @@ namespace Concertium.Controllers
     {
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
+        private readonly IModerationService _moderationService;
 
-        public ReportsController(ApplicationDbContext context, UserManager<ApplicationUser> userManager)
+        public ReportsController(
+            ApplicationDbContext context,
+            UserManager<ApplicationUser> userManager,
+            IModerationService moderationService)
         {
             _context = context;
             _userManager = userManager;
+            _moderationService = moderationService;
         }
 
         private bool CanModerate() => User.IsInRole("Admin") || User.IsInRole("Moderator");
@@ -168,18 +174,15 @@ namespace Concertium.Controllers
             ReportStatus? statusFilter,
             ReportTargetType? targetTypeFilter)
         {
-            var report = await _context.Reports.FindAsync(id);
+            var report = await _moderationService.UpdateReportStatusAsync(
+                id,
+                newStatus,
+                moderatorNote,
+                _userManager.GetUserId(User));
             if (report == null)
             {
                 return NotFound();
             }
-
-            report.Status = newStatus;
-            report.ModeratorNote = string.IsNullOrWhiteSpace(moderatorNote) ? null : moderatorNote.Trim();
-            report.ResolvedAtUtc = newStatus == ReportStatus.Open ? null : DateTime.UtcNow;
-            report.ResolvedByUserId = newStatus == ReportStatus.Open ? null : _userManager.GetUserId(User);
-
-            await _context.SaveChangesAsync();
 
             TempData["StatusMessage"] = $"Report #{report.Id} marked as {newStatus}.";
             return RedirectToAction(nameof(Index), new { statusFilter, targetTypeFilter });
